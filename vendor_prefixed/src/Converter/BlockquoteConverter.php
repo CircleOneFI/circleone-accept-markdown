@@ -4,6 +4,7 @@ declare (strict_types=1);
 namespace AcceptMarkdown\Vendor\League\HTMLToMarkdown\Converter;
 
 use AcceptMarkdown\Vendor\League\HTMLToMarkdown\ElementInterface;
+use AcceptMarkdown\Vendor\League\HTMLToMarkdown\NoBreakSpaces;
 class BlockquoteConverter implements ConverterInterface
 {
     public function convert(ElementInterface $element): string
@@ -11,7 +12,8 @@ class BlockquoteConverter implements ConverterInterface
         // Contents should have already been converted to Markdown by this point,
         // so we just need to add '>' symbols to each line.
         $markdown = '';
-        $quoteContent = \trim($element->getValue());
+        // A leading no-break space is kept, as whatever follows it wasn't escaped as being at the start of the line
+        $quoteContent = \ltrim(NoBreakSpaces::rtrim($element->getValue()));
         $lines = \preg_split('/\r\n|\r|\n/', $quoteContent);
         \assert(\is_array($lines));
         $totalLines = \count($lines);

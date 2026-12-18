@@ -19,6 +19,7 @@ use AcceptMarkdown\Vendor\League\HTMLToMarkdown\Converter\LinkConverter;
  */
 class HtmlConverter implements HtmlConverterInterface
 {
+    private const ENCODING_HINT = '<?xml encoding="UTF-8">';
     /** @var Environment */
     protected $environment;
     /**
@@ -37,6 +38,13 @@ class HtmlConverter implements HtmlConverterInterface
      * @var bool
      */
     private $isInsideCleanTable = \false;
+    /**
+     * Whether the element being converted is inside of inline Markdown, which is worked out once for each element
+     * since it can take time proportional to the size of what came before an ancestor
+     *
+     * @var bool
+     */
+    private $isInsideInlineMarkdown = \false;
     /**
      * Constructor
      *
@@ -116,13 +124,20 @@ class HtmlConverter implements HtmlConverterInterface
         if (!$root = $document->getElementsByTagName('html')->item(0)) {
             throw new \InvalidArgumentException('Invalid HTML was provided');
         }
+        // A converter could convert other HTML with this same instance partway through an element
+        $wasInsideInlineMarkdown = $this->isInsideInlineMarkdown;
         $this->isAfterRawHtml = \false;
         $this->isInsideCleanTable = \false;
+        $this->isInsideInlineMarkdown = \false;
         $flattensTableCells = !$this->environment->getConverterByTag('td') instanceof DefaultConverter;
         $this->getConfig()->setOption(RawHtml::FLATTENS_TABLE_CELLS, $flattensTableCells);
         $this->getConfig()->setOption(RawHtml::KEEPS_ALL_CODE_AS_HTML, $flattensTableCells && $this->hasMalformedTable($document));
         $rootElement = new Element($root);
-        $this->convertChildren($rootElement);
+        try {
+            $this->convertChildren($rootElement);
+        } finally {
+            $this->isInsideInlineMarkdown = $wasInsideInlineMarkdown;
+        }
         // Store the now-modified DOMDocument as a string
         $markdown = $document->saveHTML();
         if ($markdown === \false) {
@@ -133,18 +148,39 @@ class HtmlConverter implements HtmlConverterInterface
     private function createDOMDocument(string $html): \DOMDocument
     {
         $document = new \DOMDocument();
-        if ($this->getConfig()->getOption('suppress_errors')) {
+        $suppressErrors = (bool) $this->getConfig()->getOption('suppress_errors');
+        $previousLibxmlErrorState = \false;
+        if ($suppressErrors) {
             // Suppress conversion errors (from http://bit.ly/pCCRSX)
-            \libxml_use_internal_errors(\true);
+            $previousLibxmlErrorState = \libxml_use_internal_errors(\true);
         }
-        // Hack to load utf-8 HTML (from http://bit.ly/pVDyCt)
-        $document->loadHTML('<?xml encoding="UTF-8">' . $html);
-        $document->encoding = 'UTF-8';
-        $this->replaceMisplacedComments($document);
-        if ($this->getConfig()->getOption('suppress_errors')) {
-            \libxml_clear_errors();
+        try {
+            // Without this, libxml decodes the input as Latin-1 (from http://bit.ly/pVDyCt)
+            $document->loadHTML(self::ENCODING_HINT . $html);
+            $document->encoding = 'UTF-8';
+            $this->removeEncodingHint($document);
+            $this->replaceMisplacedComments($document);
+        } finally {
+            if ($suppressErrors) {
+                \libxml_clear_errors();
+                \libxml_use_internal_errors($previousLibxmlErrorState);
+            }
         }
         return $document;
+    }
+    /**
+     * libxml 2.14+ parses HTML per HTML5, which turns the hint into a comment rather than a processing instruction
+     */
+    private function removeEncodingHint(\DOMDocument $document): void
+    {
+        foreach ($document->childNodes as $node) {
+            /** @psalm-suppress RedundantCondition */
+            \assert($node instanceof \DOMNode);
+            if ($node->nodeType === \XML_PI_NODE && $node->nodeName === 'xml' || $node->nodeType === \XML_COMMENT_NODE && $node->nodeValue === '?xml encoding="UTF-8"') {
+                $document->removeChild($node);
+                return;
+            }
+        }
     }
     /**
      * Finds any comment nodes outside <html> element and moves them into <body>.
@@ -156,27 +192,27 @@ class HtmlConverter implements HtmlConverterInterface
      */
     private function replaceMisplacedComments(\DOMDocument $document): void
     {
-        // Find ny comment nodes at the root of the document.
-        $misplacedComments = (new \DOMXPath($document))->query('/comment() | /processing-instruction()[name() != "xml"]');
-        if ($misplacedComments === \false) {
-            return;
-        }
         $body = $document->getElementsByTagName('body')->item(0);
         if ($body === null) {
             return;
         }
-        // Loop over comment nodes in reverse so we put them inside <body> in
-        // their original order.
-        for ($index = $misplacedComments->length - 1; $index >= 0; $index--) {
-            // DOMNameSpaceNode, which item() can also return, isn't a DOMNode and can't be inserted.
-            $comment = $misplacedComments->item($index);
-            if (!$comment instanceof \DOMNode) {
-                continue;
+        // Collected first, since moving them changes the list
+        $misplaced = [];
+        foreach ($document->childNodes as $node) {
+            // PHPStan 1.x, which is what PHP 7.2 resolves to, has no generic type for
+            // DOMNodeList and infers mixed here.
+            /** @psalm-suppress RedundantCondition */
+            \assert($node instanceof \DOMNode);
+            if ($node->nodeType === \XML_COMMENT_NODE || $node->nodeType === \XML_PI_NODE && $node->nodeName !== 'xml') {
+                $misplaced[] = $node;
             }
-            if ($body->firstChild === null) {
-                $body->insertBefore($comment);
+        }
+        $firstChild = $body->firstChild;
+        foreach ($misplaced as $node) {
+            if ($firstChild === null) {
+                $body->appendChild($node);
             } else {
-                $body->insertBefore($comment, $body->firstChild);
+                $body->insertBefore($node, $firstChild);
             }
         }
     }
@@ -190,9 +226,18 @@ class HtmlConverter implements HtmlConverterInterface
      */
     private function convertChildren(ElementInterface $element): void
     {
+        // A pre-converter can take one out of the document, such as by merging it into another
+        if (!$element->hasParent()) {
+            return;
+        }
         // Don't convert HTML code inside <code> and <pre> blocks to Markdown - that should stay as HTML
         // except if the current node is a code tag, which needs to be converted by the CodeConverter.
         if ($element->isDescendantOf(['pre', 'code']) && $element->getTagName() !== 'code') {
+            return;
+        }
+        // Code kept as HTML takes the text of any code inside of it as it is.
+        // Anything else inside of code returned above, so only code itself can still be inside of code.
+        if ($element->getTagName() === 'code' && $element->isDescendantOf('code') && !$element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
             return;
         }
         // Give converter a chance to inspect/modify the DOM before children are converted
@@ -215,10 +260,13 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isInsideCleanTable = \true;
         }
         // If the node has children, convert those to Markdown first
+        $isInsideInlineMarkdown = $this->isInsideInlineMarkdown;
         if ($element->hasChildren()) {
+            $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === \true);
             foreach ($element->getChildren() as $child) {
                 $this->convertChildren($child);
             }
+            $this->isInsideInlineMarkdown = $isInsideInlineMarkdown;
         }
         if ($isCleanTable) {
             $this->isInsideCleanTable = \false;
@@ -228,7 +276,12 @@ class HtmlConverter implements HtmlConverterInterface
         if ($tag === 'code' && !$element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
             $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(RawHtml::getCode($element));
         } else {
-            $markdown = $this->convertToMarkdown($element);
+            $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, $isInsideInlineMarkdown);
+            try {
+                $markdown = $this->convertToMarkdown($element);
+            } finally {
+                $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, null);
+            }
         }
         if ($startsHtmlBlock) {
             // Its closing tag can start one too
@@ -276,8 +329,9 @@ class HtmlConverter implements HtmlConverterInterface
     }
     private function isRemoved(string $tag): bool
     {
-        $tagsToRemove = \explode(' ', Coerce::toString($this->getConfig()->getOption('remove_nodes') ?? ''));
-        return \in_array($tag, $tagsToRemove, \true);
+        $tagsToRemove = Coerce::toString($this->getConfig()->getOption('remove_nodes') ?? '');
+        // No tag name is empty, and this is asked several times for every node
+        return $tagsToRemove !== '' && \in_array($tag, \explode(' ', $tagsToRemove), \true);
     }
     /**
      * Whether any part of a table is somewhere other than where the table converter expects it.
@@ -289,9 +343,17 @@ class HtmlConverter implements HtmlConverterInterface
         $notRow = 'not(self::tr)';
         $notSection = 'not(self::caption or self::colgroup or self::thead or self::tbody or self::tfoot or self::tr)';
         $other = $this->getConfig()->getOption('preserve_comments') ? 'node()[self::processing-instruction() or self::comment()]' : 'processing-instruction()';
-        $query = \implode(' | ', ['//table//table', '//tr[not(ancestor::table)] | //td[not(parent::tr)] | //th[not(parent::tr)] | //col[not(ancestor::table)]', '//caption[not(parent::table)] | //colgroup[not(parent::table)]', '//thead[not(parent::table)] | //tbody[not(parent::table)] | //tfoot[not(parent::table)]', '//table/*[' . $notSection . '] | //thead/*[' . $notRow . '] | //tbody/*[' . $notRow . '] | //tfoot/*[' . $notRow . ']', '//tr/*[not(self::td or self::th)]', \str_replace('X', $other, '//table/X | //thead/X | //tbody/X | //tfoot/X | //tr/X')]);
-        $nodes = (new \DOMXPath($document))->query($query);
-        return $nodes === \false || $nodes->length > 0;
+        $paths = ['//table//table', '//tr[not(ancestor::table)]', '//td[not(parent::tr)]', '//th[not(parent::tr)]', '//col[not(ancestor::table)]', '//caption[not(parent::table)]', '//colgroup[not(parent::table)]', '//thead[not(parent::table)]', '//tbody[not(parent::table)]', '//tfoot[not(parent::table)]', '//table/*[' . $notSection . ']', '//thead/*[' . $notRow . ']', '//tbody/*[' . $notRow . ']', '//tfoot/*[' . $notRow . ']', '//tr/*[not(self::td or self::th)]', '//table/' . $other, '//thead/' . $other, '//tbody/' . $other, '//tfoot/' . $other, '//tr/' . $other];
+        // Unlike a query, counting doesn't put the nodes in document order, which can take time
+        // proportional to the square of how many there are, as can combining them in a union
+        $xpath = new \DOMXPath($document);
+        foreach ($paths as $path) {
+            $count = $xpath->evaluate('count(' . $path . ')');
+            if (!\is_float($count) || $count > 0) {
+                return \true;
+            }
+        }
+        return \false;
     }
     private function isWhereMarkdownMightNotBeParsed(ElementInterface $element): bool
     {
@@ -305,7 +367,7 @@ class HtmlConverter implements HtmlConverterInterface
      */
     private function isCleanTable(ElementInterface $element, ConverterInterface $converter): bool
     {
-        return !$converter instanceof DefaultConverter && !$this->isInsideInlineMarkdown($element) && !$this->containsHtml($element);
+        return !$converter instanceof DefaultConverter && !$this->isInsideInlineMarkdown() && !$this->containsHtml($element);
     }
     private function containsHtml(ElementInterface $element): bool
     {
@@ -327,9 +389,9 @@ class HtmlConverter implements HtmlConverterInterface
         }
         return \false;
     }
-    private function isInsideInlineMarkdown(ElementInterface $element): bool
+    private function isInsideInlineMarkdown(): bool
     {
-        return RawHtml::isInsideInlineMarkdown($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === \true);
+        return $this->isInsideInlineMarkdown;
     }
     private function isKeptAsHtml(ElementInterface $element, ConverterInterface $converter): bool
     {
@@ -386,10 +448,9 @@ class HtmlConverter implements HtmlConverterInterface
      */
     private function startsOnOwnLine(ElementInterface $element, ConverterInterface $converter): bool
     {
-        if ($converter instanceof DefaultConverter || $this->isInsideInlineMarkdown($element)) {
+        if ($converter instanceof DefaultConverter || $this->isInsideInlineMarkdown()) {
             return \false;
         }
-        $parent = $element->getParent();
         switch ($element->getTagName()) {
             case 'blockquote':
             case 'ol':
@@ -399,6 +460,7 @@ class HtmlConverter implements HtmlConverterInterface
                 // These get a blank line put before them
                 return \true;
             case 'li':
+                $parent = $element->getParent();
                 return $parent !== null && \in_array($parent->getTagName(), ['ol', 'ul'], \true) && RawHtml::startsLine($element);
             case 'h1':
             case 'h2':
@@ -419,16 +481,22 @@ class HtmlConverter implements HtmlConverterInterface
     private function getLeadingBlankLine(ElementInterface $element, ConverterInterface $converter): string
     {
         $tag = $element->getTagName();
-        if (!\in_array($tag, ['blockquote', 'ol', 'pre', 'table', 'ul'], \true) && !$this->isOutsideOfItsContainer($element, $converter)) {
+        // These would otherwise be run into the inline Markdown before them, such as an image.
+        // On the same line as raw HTML, they can't be parsed as Markdown either way.
+        $isParagraphLike = \in_array($tag, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'p'], \true);
+        if ($isParagraphLike && $this->isAfterRawHtml) {
             return '';
         }
-        if ($converter instanceof DefaultConverter || $this->isInsideInlineMarkdown($element) || $this->followsBlankLine($element)) {
+        if (!$isParagraphLike && !\in_array($tag, ['blockquote', 'ol', 'pre', 'table', 'ul'], \true) && !$this->isOutsideOfItsContainer($element, $converter)) {
+            return '';
+        }
+        if ($converter instanceof DefaultConverter || $this->isInsideInlineMarkdown() || $this->followsBlankLine($element)) {
             return '';
         }
         // A list inside of another is already put on a line of its own, which is enough to continue the outer one
         $parent = $element->getParent();
         $isNested = $parent !== null && ($parent->getTagName() === 'li' || \in_array($parent->getTagName(), ['ol', 'ul'], \true) && RawHtml::startsLine($element));
-        if (!$this->isAfterRawHtml && $tag !== 'pre' && $tag !== 'blockquote' && $tag !== 'table' && $isNested) {
+        if (!$this->isAfterRawHtml && \in_array($tag, ['ol', 'ul', 'li', 'tr'], \true) && $isNested) {
             return '';
         }
         return \substr(PrecedingMarkdown::getEndOfSiblings($element), -1) === "\n" ? "\n" : "\n\n";
@@ -445,8 +513,11 @@ class HtmlConverter implements HtmlConverterInterface
         if ($tag === 'tr') {
             return !$element->isDescendantOf('table');
         }
+        if ($tag !== 'li') {
+            return \false;
+        }
         $parent = $element->getParent();
-        return $tag === 'li' && ($parent === null || !\in_array($parent->getTagName(), ['ol', 'ul'], \true));
+        return $parent === null || !\in_array($parent->getTagName(), ['ol', 'ul'], \true);
     }
     private function isTableRows(ElementInterface $element, ConverterInterface $converter): bool
     {
@@ -478,13 +549,13 @@ class HtmlConverter implements HtmlConverterInterface
     private function endsOnBlankLine(ElementInterface $element, ConverterInterface $converter, string $markdown): bool
     {
         $tags = ['blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'ol', 'p', 'pre', 'table', 'ul'];
-        return \in_array($element->getTagName(), $tags, \true) && !$converter instanceof DefaultConverter && !$this->isInsideInlineMarkdown($element) && \substr($markdown, -2) === "\n\n";
+        return \in_array($element->getTagName(), $tags, \true) && !$converter instanceof DefaultConverter && !$this->isInsideInlineMarkdown() && \substr($markdown, -2) === "\n\n";
     }
     protected function sanitize(string $markdown): string
     {
         $markdown = \html_entity_decode($markdown, \ENT_QUOTES, 'UTF-8');
-        $markdown = \preg_replace('/<!DOCTYPE [^>]+>/', '', $markdown);
-        // Strip doctype declaration
+        // Only the declaration itself, which comes first, as code could contain the same text once decoded
+        $markdown = \preg_replace('/^<!DOCTYPE [^>]+>/', '', $markdown);
         \assert($markdown !== null);
         $markdown = \trim($markdown);
         // Remove blank spaces at the beggining of the html
@@ -492,14 +563,14 @@ class HtmlConverter implements HtmlConverterInterface
          * Removing unwanted tags. Tags should be added to the array in the order they are expected.
          * XML, html and body opening tags should be in that order. Same case with closing tags
          */
-        $unwanted = ['<?xml encoding="UTF-8">', '<html>', '</html>', '<body>', '</body>', '<head>', '</head>', '&#xD;'];
+        $unwanted = ['<html>', '</html>', '<body>', '</body>', '<head>', '</head>', '&#xD;'];
         foreach ($unwanted as $tag) {
             if (\strpos($tag, '/') === \false) {
                 // Opening tags
                 if (\strpos($markdown, $tag) === 0) {
                     $markdown = \substr($markdown, \strlen($tag));
                 }
-            } else if (\strpos($markdown, $tag) === \strlen($markdown) - \strlen($tag)) {
+            } else if (\substr($markdown, -\strlen($tag)) === $tag) {
                 $markdown = \substr($markdown, 0, -\strlen($tag));
             }
         }

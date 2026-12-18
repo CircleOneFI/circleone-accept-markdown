@@ -44,6 +44,9 @@ class HeaderConverter implements ConverterInterface, ConfigurationAwareInterface
     private function createAtxHeader(int $level, string $content): string
     {
         $prefix = \str_repeat('#', $level) . ' ';
+        // A run of `#` at the end would be taken as the heading's optional closing sequence and dropped
+        $content = \preg_replace('~(?:^|(?<=[ \t]))(?=#++\s*+\z)~', '\\\\', $content);
+        \assert(\is_string($content));
         return $prefix . $content . "\n\n";
     }
 }

@@ -7,6 +7,8 @@ use AcceptMarkdown\Vendor\League\HTMLToMarkdown\Coerce;
 use AcceptMarkdown\Vendor\League\HTMLToMarkdown\Configuration;
 use AcceptMarkdown\Vendor\League\HTMLToMarkdown\ConfigurationAwareInterface;
 use AcceptMarkdown\Vendor\League\HTMLToMarkdown\ElementInterface;
+use AcceptMarkdown\Vendor\League\HTMLToMarkdown\NoBreakSpaces;
+use AcceptMarkdown\Vendor\League\HTMLToMarkdown\PrecedingMarkdown;
 class ListItemConverter implements ConverterInterface, ConfigurationAwareInterface
 {
     /** @var Configuration */
@@ -23,11 +25,16 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
         $listType = ($parent = $element->getParent()) ? $parent->getTagName() : 'ul';
         // Add spaces to start for nested list items
         $level = $element->getListItemLevel();
-        $value = \trim(\implode("\n" . '    ', \explode("\n", \trim($element->getValue()))));
-        // If list item is the first in a nested list, add a newline before it
+        // A leading no-break space is kept, as whatever follows it wasn't escaped as being at the start of the line
+        $value = \trim(\implode("\n" . '    ', \explode("\n", \ltrim(NoBreakSpaces::rtrim($element->getValue())))));
+        // If list item is the first in a nested list, add a newline before it,
+        // unless what comes before the list (such as a paragraph) already ends in a blank line
         $prefix = '';
         if ($level > 0 && $element->getSiblingPosition() === 1) {
-            $prefix = "\n";
+            $list = $element->getParent();
+            if ($list === null || !PrecedingMarkdown::endsInBlankLine($list)) {
+                $prefix = "\n";
+            }
         }
         if ($listType === 'ul') {
             $listItemStyle = Coerce::toString($this->config->getOption('list_item_style', '-'));

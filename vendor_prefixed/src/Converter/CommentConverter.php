@@ -6,6 +6,7 @@ namespace AcceptMarkdown\Vendor\League\HTMLToMarkdown\Converter;
 use AcceptMarkdown\Vendor\League\HTMLToMarkdown\Configuration;
 use AcceptMarkdown\Vendor\League\HTMLToMarkdown\ConfigurationAwareInterface;
 use AcceptMarkdown\Vendor\League\HTMLToMarkdown\ElementInterface;
+use AcceptMarkdown\Vendor\League\HTMLToMarkdown\PrecedingMarkdown;
 class CommentConverter implements ConverterInterface, ConfigurationAwareInterface
 {
     /** @var Configuration */
@@ -16,10 +17,19 @@ class CommentConverter implements ConverterInterface, ConfigurationAwareInterfac
     }
     public function convert(ElementInterface $element): string
     {
-        if ($this->shouldPreserve($element)) {
-            return '<!--' . $element->getValue() . '-->';
+        if (!$this->shouldPreserve($element)) {
+            return '';
         }
-        return '';
+        // Wherever it ends up, a line after the first could otherwise be outside of it, such as past the end of a heading
+        $text = \preg_replace_callback('/\s++/', static function (array $matches): string {
+            return \strpbrk($matches[0], "\r\n") === \false ? $matches[0] : ' ';
+        }, $element->getValue());
+        \assert(\is_string($text));
+        if (!self::canBeKept($text)) {
+            return '';
+        }
+        // A backslash before it would make the whole of it text
+        return (PrecedingMarkdown::endsInEscape($element) ? ' ' : '') . '<!--' . $text . '-->';
     }
     /**
      * @return string[]
@@ -27,6 +37,17 @@ class CommentConverter implements ConverterInterface, ConfigurationAwareInterfac
     public function getSupportedTags(): array
     {
         return ['#comment'];
+    }
+    /**
+     * Whether the text would stay inside of the comment, which browsers or Markdown parsers would otherwise end early,
+     * letting the rest of it through as HTML. Older versions of CommonMark don't allow "--" anywhere in it.
+     *
+     * @see https://html.spec.whatwg.org/multipage/syntax.html#comments
+     * @see https://spec.commonmark.org/0.30/#html-comment
+     */
+    private static function canBeKept(string $text): bool
+    {
+        return \preg_match('/^-?>|--|-\z/', $text) !== 1;
     }
     private function shouldPreserve(ElementInterface $element): bool
     {

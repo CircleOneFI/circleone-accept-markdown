@@ -13,6 +13,7 @@ class Element implements ElementInterface
     private $previousSiblingCached;
     /** @var SiblingPositionCache|null */
     private $siblingPositions;
+    private const BLOCKS = ['blockquote' => \true, 'body' => \true, 'div' => \true, 'h1' => \true, 'h2' => \true, 'h3' => \true, 'h4' => \true, 'h5' => \true, 'h6' => \true, 'hr' => \true, 'html' => \true, 'li' => \true, 'p' => \true, 'ol' => \true, 'ul' => \true];
     public function __construct(\DOMNode $node)
     {
         $this->node = $node;
@@ -20,26 +21,7 @@ class Element implements ElementInterface
     }
     public function isBlock(): bool
     {
-        switch ($this->getTagName()) {
-            case 'blockquote':
-            case 'body':
-            case 'div':
-            case 'h1':
-            case 'h2':
-            case 'h3':
-            case 'h4':
-            case 'h5':
-            case 'h6':
-            case 'hr':
-            case 'html':
-            case 'li':
-            case 'p':
-            case 'ol':
-            case 'ul':
-                return \true;
-            default:
-                return \false;
-        }
+        return isset(self::BLOCKS[$this->getTagName()]);
     }
     public function isText(): bool
     {
@@ -94,6 +76,25 @@ class Element implements ElementInterface
     {
         return $this->node->hasAttributes();
     }
+    /**
+     * @internal
+     */
+    public function appendElement(self $element): void
+    {
+        $this->node->appendChild($element->node);
+    }
+    /**
+     * Moves the children of the given element to the end of this one, and takes it out of the document
+     *
+     * @internal
+     */
+    public function absorb(self $element): void
+    {
+        while ($element->node->firstChild !== null) {
+            $this->node->appendChild($element->node->firstChild);
+        }
+        $element->detach();
+    }
     public function hasChildren(): bool
     {
         return $this->node->hasChildNodes();
@@ -140,6 +141,34 @@ class Element implements ElementInterface
         return null;
     }
     /**
+     * @internal
+     *
+     * @param string[] $tagNames
+     * @param string[] $withoutTagNames
+     *
+     * @return int How many levels up the outermost ancestor with one of the names is, out of those before any block,
+     *             or 0 if there is none, or if one of them has any of the other names
+     */
+    public function getLevelsInside(array $tagNames, array $withoutTagNames = []): int
+    {
+        // Looked up by key, as this is done for each level, which there can be a couple of hundred of
+        $tagNames = \array_flip($tagNames);
+        $withoutTagNames = \array_flip($withoutTagNames);
+        $levels = 0;
+        $level = 0;
+        for ($p = $this->node->parentNode; $p !== null; $p = $p->parentNode) {
+            $name = $p->nodeName;
+            if (isset(self::BLOCKS[$name]) || isset($withoutTagNames[$name])) {
+                return isset(self::BLOCKS[$name]) ? $levels : 0;
+            }
+            $level++;
+            if (isset($tagNames[$name])) {
+                $levels = $level;
+            }
+        }
+        return $levels;
+    }
+    /**
      * @param string[]|string $tagNames
      */
     public function isDescendantOf($tagNames): bool
@@ -164,6 +193,11 @@ class Element implements ElementInterface
         }
         $markdownNode = $this->node->ownerDocument->createTextNode($markdown);
         $this->node->parentNode->insertBefore($markdownNode, $this->node);
+        $this->detach();
+    }
+    private function detach(): void
+    {
+        \assert($this->node->ownerDocument !== null);
         // Replacing or removing a child directly takes time proportional to how many siblings come before it,
         // on older versions of PHP, whereas the only child of a fragment is found straight away
         $fragment = $this->node->ownerDocument->createDocumentFragment();
@@ -172,13 +206,21 @@ class Element implements ElementInterface
     }
     public function getChildrenAsString(): string
     {
-        if (!$this->node instanceof \DOMElement) {
-            return $this->node->C14N();
-        }
         // Canonicalizing anything less than a whole document takes time proportional to the size of the document
-        // for each node output, so the element is put in a document of its own
+        // for each node output, so the node is put in a document of its own
         $document = new \DOMDocument();
         $document->appendChild($document->importNode($this->node, \true));
+        return $document->C14N();
+    }
+    /**
+     * @internal
+     *
+     * Returns the same as getChildrenAsString() for anything other than an element, and an element without its children
+     */
+    public function getWithoutChildrenAsString(): string
+    {
+        $document = new \DOMDocument();
+        $document->appendChild($document->importNode($this->node, !$this->node instanceof \DOMElement));
         return $document->C14N();
     }
     public function getSiblingPosition(): int

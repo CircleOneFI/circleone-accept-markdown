@@ -5,7 +5,7 @@
     "license": "MIT",
     "require": {
         "php": ">=8.4",
-        "league/html-to-markdown": "5.1.4"
+        "league/html-to-markdown": "5.2.6"
     },
     "require-dev": {
         "humbug/php-scoper": "0.18.20",

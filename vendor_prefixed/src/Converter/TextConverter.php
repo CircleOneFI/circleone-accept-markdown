@@ -5,15 +5,20 @@ namespace AcceptMarkdown\Vendor\League\HTMLToMarkdown\Converter;
 
 use AcceptMarkdown\Vendor\League\HTMLToMarkdown\Backticks;
 use AcceptMarkdown\Vendor\League\HTMLToMarkdown\ElementInterface;
+use AcceptMarkdown\Vendor\League\HTMLToMarkdown\LineStart;
+use AcceptMarkdown\Vendor\League\HTMLToMarkdown\NoBreakSpaces;
+use AcceptMarkdown\Vendor\League\HTMLToMarkdown\PrecedingMarkdown;
+use AcceptMarkdown\Vendor\League\HTMLToMarkdown\RawHtml;
 class TextConverter implements ConverterInterface
 {
     public function convert(ElementInterface $element): string
     {
         $markdown = $element->getValue();
-        // Remove leftover \n at the beginning of the line
-        $markdown = \ltrim($markdown, "\n");
-        // Replace sequences of invisible characters with spaces
-        $markdown = \preg_replace('~\s+~u', ' ', $markdown);
+        if (\strpos($markdown, "\n") === 0 && !$this->needsWordSeparator($element)) {
+            $markdown = \ltrim($markdown, "\n");
+        }
+        // Replace sequences of invisible characters with spaces, other than those which keep text on the same line
+        $markdown = \preg_replace('~[^\S' . NoBreakSpaces::CHARACTERS . ']+~u', ' ', $markdown);
         \assert(\is_string($markdown));
         // Escape the following characters: '*', '_', '[', ']', '|' and '\'
         $isEscaped = ($parent = $element->getParent()) && $parent->getTagName() !== 'div';
@@ -23,9 +28,14 @@ class TextConverter implements ConverterInterface
         }
         $markdown = \preg_replace('~^#~u', '\\\\#', $markdown);
         \assert(\is_string($markdown));
-        if ($markdown === ' ') {
+        if ($this->isOwnLineAfterBreak($element) && !$this->isInsideRawHtmlBlock($parent) && !HardBreakConverter::escapesListMarker($parent, $element->getValue())) {
+            // It would otherwise underline the line before it as a setext heading
+            $markdown = \preg_replace('~^( *+)(?=(?:=++|-++)\s*+\z)~u', '$1\\\\', $markdown);
+            \assert(\is_string($markdown));
+        }
+        if (\preg_match('~^\s++\z~u', $markdown) === 1) {
             $next = $element->getNext();
-            if (!$next || $next->isBlock()) {
+            if (!$next || $next->isBlock() || \in_array($next->getTagName(), ['pre', 'table'], \true)) {
                 $markdown = '';
             }
         }
@@ -34,7 +44,13 @@ class TextConverter implements ConverterInterface
         if (!$isEscaped) {
             $markdown = \str_replace('|', '&#124;', $markdown);
         }
-        return Backticks::escapeText($markdown);
+        $markdown = Backticks::escapeText($markdown);
+        // Paragraphs do this on their own
+        if ($this->startsItemOrQuote($element) && ($line = \ltrim($markdown, ' ')) !== '') {
+            // The item or quote trims these spaces where it really starts, but they're needed after text that wasn't found
+            return \str_repeat(' ', \strlen($markdown) - \strlen($line)) . LineStart::escape($line);
+        }
+        return $markdown;
     }
     /**
      * @return string[]
@@ -42,5 +58,35 @@ class TextConverter implements ConverterInterface
     public function getSupportedTags(): array
     {
         return ['#text'];
+    }
+    private function needsWordSeparator(ElementInterface $element): bool
+    {
+        $before = PrecedingMarkdown::getEndOfInlineContent($element);
+        return $before !== '' && \rtrim($before) === $before;
+    }
+    /**
+     * Whether the text is directly inside of a block which isn't converted to Markdown, where a backslash would show
+     */
+    private function isInsideRawHtmlBlock(?ElementInterface $parent): bool
+    {
+        if ($parent === null) {
+            return \false;
+        }
+        $tag = $parent->getTagName();
+        return RawHtml::isBlockTag($tag) && !\in_array($tag, ['blockquote', 'body', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'html', 'li', 'p'], \true);
+    }
+    private function startsItemOrQuote(ElementInterface $element): bool
+    {
+        $parent = $element->getParent();
+        return $parent !== null && \in_array($parent->getTagName(), ['blockquote', 'li'], \true) && !PrecedingMarkdown::hasContent($element);
+    }
+    private function isOwnLineAfterBreak(ElementInterface $element): bool
+    {
+        $previous = $element->getPreviousSibling();
+        if ($previous === null || $previous->getTagName() !== 'br') {
+            return \false;
+        }
+        $next = $element->getNextSibling();
+        return $next === null || $next->isBlock() || \in_array($next->getTagName(), ['br', 'pre', 'table'], \true);
     }
 }

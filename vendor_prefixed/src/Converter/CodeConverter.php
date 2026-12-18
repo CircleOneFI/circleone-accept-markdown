@@ -26,9 +26,9 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
             // Since tags can have more than one class, we need to find the one that starts with 'language-'
             $classes = \preg_split('/\s+/', $classes, -1, \PREG_SPLIT_NO_EMPTY) ?: [];
             foreach ($classes as $class) {
-                if (\strpos($class, 'language-') !== \false) {
+                if (\strpos($class, 'language-') === 0) {
                     // Found one, save it as the selected language and stop looping over the classes.
-                    $language = \str_replace(['language-', '`'], '', $class);
+                    $language = \str_replace('`', '', \substr($class, \strlen('language-')));
                     break;
                 }
             }
@@ -41,7 +41,12 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
             }
             // Code block detected, newlines will be added in parent
             $fence = Backticks::fenceFor($code);
-            return $fence . $language . "\n" . $code . "\n" . $fence;
+            // The last line of code already ends in a newline when the HTML has one before </code>, as Markdown
+            // renderers output, and adding another would leave an extra blank line at the end of the code block
+            if ($code !== '' && \substr($code, -1) !== "\n") {
+                $code .= "\n";
+            }
+            return $fence . $language . "\n" . $code . $fence;
         }
         // One line of code, removing new lines
         $code = \preg_replace('/\r\n|\r|\n/', '', $code);
