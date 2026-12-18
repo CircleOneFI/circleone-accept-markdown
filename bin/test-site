@@ -29,9 +29,9 @@ case "${1:-}" in
 
         wp core install --url="$url" --title="Accept Markdown test" --admin_user=admin --admin_password=admin \
             --admin_email=admin@example.invalid --skip-email
-        wp eval 'copy(WP_PLUGIN_DIR."/accept-markdown/tests/htaccess", ABSPATH.".htaccess") || exit(1);'
-        wp plugin activate accept-markdown
-        wp eval-file wp-content/plugins/accept-markdown/tests/fixtures.php
+        wp eval 'copy(WP_PLUGIN_DIR."/circleone-accept-markdown/tests/htaccess", ABSPATH.".htaccess") || exit(1);'
+        wp plugin activate circleone-accept-markdown
+        wp eval-file wp-content/plugins/circleone-accept-markdown/tests/fixtures.php
 
         echo "Site ready. Run: ACCEPT_MARKDOWN_BASE_URL=$url composer test"
         ;;

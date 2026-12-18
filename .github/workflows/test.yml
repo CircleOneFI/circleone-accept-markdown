@@ -1,11 +1,14 @@
 name: Tests
 
 # The HTTP suite against a disposable WordPress in Docker (tests/compose.yml), on the minimum supported PHP and the
-# latest, plus composer audit and composer lint.
+# latest, plus composer audit, composer lint and a check that vendor_prefixed/ matches the pinned converter.
 on:
   push:
     branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -20,11 +23,14 @@ jobs:
       ACCEPT_MARKDOWN_CLI_IMAGE: cli-php${{ matrix.php }}
       ACCEPT_MARKDOWN_BASE_URL: http://localhost:8080
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.4'
+          coverage: none
           tools: composer
 
       - run: composer install --no-interaction --no-progress
@@ -32,6 +38,14 @@ jobs:
       - run: composer audit
 
       - run: composer lint
+
+      # The shipped converter is built from the pinned dependency. A dependency update that does not also commit
+      # the rebuilt vendor_prefixed/ would ship the old code under a new version number, so it fails here.
+      - name: Check that vendor_prefixed/ is up to date
+        run: |
+          composer build --quiet
+          git status --porcelain vendor_prefixed
+          test -z "$(git status --porcelain vendor_prefixed)"
 
       - name: Start the test site
         run: bin/test-site up

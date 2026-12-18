@@ -1,15 +1,15 @@
 <?xml version="1.0"?>
-<ruleset name="accept-markdown">
-	<description>WordPress Coding Standards for accept-markdown: WordPress formatting for all PHP, and security, database, i18n and WordPress API rules for the plugin. The tests make HTTP requests and only their formatting is checked.</description>
+<ruleset name="circleone-accept-markdown">
+	<description>WordPress Coding Standards for circleone-accept-markdown: WordPress formatting for all PHP, and security, database, i18n and WordPress API rules for the plugin. The tests make HTTP requests and only their formatting is checked.</description>
 
-	<file>accept-markdown.php</file>
+	<file>circleone-accept-markdown.php</file>
 	<file>tests</file>
 
 	<arg name="extensions" value="php"/>
 	<arg name="colors"/>
 	<arg value="sp"/>
 
-	<config name="minimum_wp_version" value="7.1"/>
+	<config name="minimum_wp_version" value="7.2"/>
 
 	<!-- Formatting and code style. The excluded sniffs are not formatting and wait for a separate decision. -->
 	<rule ref="WordPress-Core">
@@ -45,7 +45,7 @@
 	<rule ref="WordPress.WP.I18n">
 		<properties>
 			<property name="text_domain" type="array">
-				<element value="accept-markdown"/>
+				<element value="circleone-accept-markdown"/>
 			</property>
 		</properties>
 	</rule>

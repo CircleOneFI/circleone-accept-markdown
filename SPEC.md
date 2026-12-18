@@ -71,7 +71,7 @@ Markdown responses are cached by the HTTP cache in front of the site exactly lik
 44. As a site owner, I want any exception thrown during rendering or conversion to cause a silent fallback to the normal HTML response, with no error details in the body, so that failures never leak internals or break the page.
 45. As a site owner, I want a HEAD request that would produce Markdown to return the same headers with no body, so that HEAD stays consistent with GET.
 46. As a site owner, I want the plugin to create no options, tables, cron jobs, rewrite rules or admin screens, and no transient other than the self-expiring update-check cache, so that there is nothing to configure, migrate or clean up on uninstall.
-47. As a site owner, I want activation on PHP below 8.4 or WordPress below 7.1.3 to be refused by WordPress via the plugin header, so that the plugin never runs on an unsupported runtime.
+47. As a site owner, I want activation on PHP below 8.4 or WordPress below 7.2 to be refused by WordPress via the plugin header, so that the plugin never runs on an unsupported runtime.
 48. As a site owner, I want the HTML-to-Markdown library bundled under a plugin-private namespace, so that another plugin shipping a different version cannot conflict with ours.
 49. As a maintainer, I want the bundled library pinned to an exact version with a committed lock file, and the prefixed copy reproducible from a single build command, so that we can audit and update it deliberately.
 50. As a maintainer, I want `composer audit` and the HTTP test suite to run in CI, so that known library vulnerabilities and regressions are caught before release.
@@ -131,7 +131,7 @@ Markdown responses are cached by the HTTP cache in front of the site exactly lik
   - Body: `# <title>`, a blank line, then the converted content. HEAD omits the body.
 - **Failure behaviour.** If headers were already sent when the handler runs (something printed output earlier in the request), it leaves the response alone. Otherwise the handler builds the full Markdown string before sending any header, inside an output buffer that is discarded afterwards, so stray output from a content filter or a PHP notice can neither break the headers nor reach the body. If anything throws, it returns without output, and WordPress continues with the normal HTML response. Nothing is logged to the response.
 - **No persistence.** No caching layer of its own (no object cache, no transient other than the update check). The HTTP cache in front of the site is the cache; conversion cost is a few milliseconds per post.
-- **Plugin header.** `Requires PHP: 8.4` and `Requires at least: 7.1.3`. No settings link, no text domain beyond the header.
+- **Plugin header.** `Requires PHP: 8.4` and `Requires at least: 7.2`. No settings link, no text domain beyond the header.
 
 ## Testing Decisions
 
@@ -212,4 +212,4 @@ Markdown responses are cached by the HTTP cache in front of the site exactly lik
 - Known trade-off of `do_blocks`: it runs third-party `render_block` filters, so their output can reach the Markdown. This is accepted as part of keeping dynamic blocks, for the same reason: that output already appears on the public HTML page. A test pins this behaviour.
 - Known limitation with page-cache plugins: a cache that serves pages from `advanced-cache.php`, such as WP Super Cache, answers before `plugins_loaded`, so a Markdown request can get a cached HTML page. The reverse never happens, because `DONOTCACHEPAGE` keeps Markdown out of those caches. Agents may therefore sometimes get HTML on such sites. This is accepted; fixing it would mean hooking into each cache plugin.
 - Markdown is cacheable by default since 0.3.0. Until then it was `no-store`, which removed the cross-serving risk with `Vary`-ignoring CDNs but made every agent request hit PHP. The primary hosting target (Seravo's Nginx cache) honours `Vary: Accept`, verified on a production site. The plugin supports only such caches; see Out of Scope for the removed opt-out. Only the HTTP cache is concerned: `DONOTCACHEPAGE` still keeps Markdown out of WordPress page-cache plugins, which key on the URL alone.
-- Naming: plugin name "Accept Markdown", slug and text domain `accept-markdown`, PHP namespace `AcceptMarkdown`, filter prefix `accept_markdown/`, post type support feature `accept-markdown`.
+- Naming: plugin name "CircleOne Markdown-vastaukset" (until 0.6.0 "Accept Markdown"), slug and text domain `circleone-accept-markdown`, repository `CircleOneFI/circleone-accept-markdown`. The names sites depend on did not change with the rename: PHP namespace `AcceptMarkdown`, filter prefix `accept_markdown/`, post type support feature `accept-markdown`.

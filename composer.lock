@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "952c4a8e4da5090ef7623eb53645523d",
+    "content-hash": "0fe0eac10fd563c429f2837cd089bda5",
     "packages": [
         {
             "name": "league/html-to-markdown",

@@ -18,9 +18,9 @@ grep -q "^= $version =" readme.txt || { echo "add a '= $version =' changelog ent
 composer build --quiet
 git diff --quiet vendor_prefixed || { echo "vendor_prefixed/ is stale: commit the output of composer build first" >&2; exit 1; }
 
-perl -pi -e "s/^ \* Version: .*/ * Version: $version/" accept-markdown.php
+perl -pi -e "s/^ \* Version: .*/ * Version:           $version/" circleone-accept-markdown.php
 perl -pi -e "s/^Stable tag: .*/Stable tag: $version/" readme.txt
-git add accept-markdown.php readme.txt
+git add circleone-accept-markdown.php readme.txt
 git commit -q -m "chore: release $version"
 git tag -a "v$version" -m "$version"
 

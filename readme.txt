@@ -1,18 +1,18 @@
-=== Accept Markdown ===
+=== CircleOne Markdown-vastaukset ===
 Contributors: teemujonkkari
 Tags: markdown, ai, llm, content negotiation, api
-Requires at least: 7.1.3
-Tested up to: 7.1
+Requires at least: 7.2
+Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.6.0
-License: MIT
-License URI: https://opensource.org/licenses/MIT
+Stable tag: 0.7.0
+License: GPL-2.0-or-later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 Serves a public post as Markdown when the request's Accept header prefers text/markdown. Everything else gets the normal HTML page.
 
 == Description ==
 
-Accept Markdown is built for AI agents, LLM tooling and scripts that want a post's content without parsing a theme's HTML.
+CircleOne Markdown-vastaukset (formerly Accept Markdown) is built for AI agents, LLM tooling and scripts that want a post's content without parsing a theme's HTML.
 
     $ curl -H 'Accept: text/markdown' https://example.com/hello-world/
     # Hello world!
@@ -60,11 +60,11 @@ Opt any type out, including posts and pages:
 
 Two filters: `accept_markdown/allowed` decides per post (it cannot bypass the hard checks) and `accept_markdown/output` changes the final Markdown string.
 
-Full documentation, the specification and the test suite are on [GitHub](https://github.com/teemujonkkari/accept-markdown).
+Full documentation, the specification and the test suite are on [GitHub](https://github.com/CircleOneFI/circleone-accept-markdown).
 
 == Installation ==
 
-1. Upload the `accept-markdown` folder to `wp-content/plugins/`.
+1. Download `circleone-accept-markdown.zip` from the latest GitHub release and upload it under Plugins > Add Plugin > Upload Plugin.
 2. Activate the plugin. There is nothing to configure.
 3. Check it works:
 
@@ -78,7 +78,7 @@ Updates appear on the Plugins screen like any other plugin's, fetched from GitHu
 
 = Where do updates come from? =
 
-From [GitHub releases](https://github.com/teemujonkkari/accept-markdown/releases), not WordPress.org. The plugin header's `Update URI` tells WordPress to ask the plugin instead of the directory, and the plugin fetches the latest release from the GitHub API, cached for 12 hours (one hour after a failed call). Only a release zip from this repository is ever offered.
+From [GitHub releases](https://github.com/CircleOneFI/circleone-accept-markdown/releases), not WordPress.org. The plugin header's `Update URI` tells WordPress to ask the plugin instead of the directory, and the plugin fetches the latest release from the GitHub API, cached for 12 hours (one hour after a failed call). Only a release zip from this repository is ever offered.
 
 = Does this change my site for normal visitors? =
 
@@ -101,6 +101,13 @@ Not with a standards-compliant HTTP cache: every response carries `Vary: Accept`
 No. The only trigger is the `Accept` header. There are no new URLs or rewrite rules.
 
 == Changelog ==
+
+= 0.7.0 =
+* Renamed to CircleOne Markdown-vastaukset. The plugin folder and main file are now circleone-accept-markdown and the repository is CircleOneFI/circleone-accept-markdown, so a site that has 0.6.0 or older installs this version as a new plugin: deactivate the old plugin, install and activate this one, then delete the old one. The filters `accept_markdown/allowed` and `accept_markdown/output` and the post type support feature `accept-markdown` keep their names.
+* License changed from MIT to GPL-2.0-or-later. Versions up to 0.6.0 stay under MIT.
+* Security: the bundled converter league/html-to-markdown is updated from 5.1.4 to 5.2.6. Versions up to 5.2.2 could take quadratic time on certain inputs, which let a crafted post cost noticeable CPU.
+* Requires WordPress 7.2.
+* The release zip is now named circleone-accept-markdown.zip, without the version number.
 
 = 0.6.0 =
 * An exact `text/markdown` entry now wins a q-value tie with `text/html`, so `Accept: text/markdown, text/html` (with or without `*/*`), the header common agents send, gets Markdown. `*/*`, `text/*` and browser headers still get HTML, because only an exact `text/markdown` entry counts.

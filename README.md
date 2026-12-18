@@ -1,6 +1,6 @@
-# Accept Markdown
+# CircleOne Markdown-vastaukset
 
-A WordPress plugin that serves a public post as Markdown when the request's `Accept` header prefers `text/markdown`. Everything else gets the normal HTML page.
+Formerly Accept Markdown. A WordPress plugin that serves a public post as Markdown when the request's `Accept` header prefers `text/markdown`. Everything else gets the normal HTML page.
 
 ```console
 $ curl -H 'Accept: text/markdown' https://example.com/hello-world/
@@ -28,16 +28,18 @@ It is built for AI agents, LLM tooling and scripts that want a post's content wi
 ## Requirements
 
 - PHP 8.4 or later, with the `dom` and `xml` extensions
-- WordPress 7.1.3 or later
+- WordPress 7.2 or later
 - An HTTP cache in front of the site that honours `Vary`, or none. Seravo's Nginx cache does. See [Caching](#caching).
 
 WordPress refuses to activate the plugin on older versions, based on the plugin header.
 
 ## Installation
 
-Copy `accept-markdown.php`, `readme.txt` and `vendor_prefixed/` into `wp-content/plugins/accept-markdown/` and activate the plugin. There is nothing to configure.
+Download `circleone-accept-markdown.zip` from the [latest release](https://github.com/CircleOneFI/circleone-accept-markdown/releases/latest), upload it under Plugins > Add Plugin > Upload Plugin and activate it. There is nothing to configure.
 
-The plugin is not in the WordPress.org plugin directory, but it updates through the normal WordPress updater: the `Update URI` header makes WordPress ask the plugin instead of the directory, and the plugin checks the latest [GitHub release](https://github.com/teemujonkkari/accept-markdown/releases) twice a day. Only a release zip from this repository is ever offered; the package URL is built from the tag name and must match one of the release's assets. The "View details" window shows the release notes.
+A site that runs Accept Markdown 0.6.0 or older installs this as a new plugin, because the plugin folder changed from `accept-markdown` to `circleone-accept-markdown`: deactivate the old plugin, install and activate this one, then delete the old one. The two cannot be active at the same time. The old plugin stores no settings, so nothing is lost, and the filters and the post type support feature keep their names.
+
+The plugin is not in the WordPress.org plugin directory, but it updates through the normal WordPress updater: the `Update URI` header makes WordPress ask the plugin instead of the directory, and the plugin checks the latest [GitHub release](https://github.com/CircleOneFI/circleone-accept-markdown/releases) twice a day. Only a release zip from this repository is ever offered; the package URL is built from the tag name and must match one of the release's assets. The "View details" window shows the release notes.
 
 Posts and pages are served as Markdown straight away. Custom post types are not, until they opt in (see [Post types](#post-types)).
 
@@ -184,7 +186,7 @@ Notes on the chain:
 
 Output is `# <title>`, a blank line, then the body, with at most one blank line in a row.
 
-The converter is [league/html-to-markdown](https://github.com/thephpleague/html-to-markdown) 5.1.4, bundled under the plugin-private `AcceptMarkdown\Vendor` namespace so another plugin shipping a different version cannot conflict with it.
+The converter is [league/html-to-markdown](https://github.com/thephpleague/html-to-markdown) 5.2.6, bundled under the plugin-private `AcceptMarkdown\Vendor` namespace so another plugin shipping a different version cannot conflict with it.
 
 ## Response headers
 
@@ -336,7 +338,7 @@ The browser request should turn into a cache hit on the second run and stay `tex
 ### Layout
 
 ```text
-accept-markdown.php          The whole plugin
+circleone-accept-markdown.php  The whole plugin
 readme.txt                   WordPress.org plugin readme
 vendor_prefixed/             Prefixed converter (built, shipped)
 composer.json, composer.lock Pinned dependencies and scripts
@@ -350,16 +352,17 @@ tests/
   accept-markdown-test.php   Test mu-plugin (CPTs, shortcode, filters)
   compose.yml, htaccess      Disposable WordPress in Docker for the suite
 bin/test-site                Starts or removes the Docker test site
-.github/workflows/test.yml   Runs the suite, composer audit and composer lint on PHP 8.4 and 8.5
+.github/workflows/test.yml   Runs the suite, composer audit, composer lint and the build check on PHP 8.4 and 8.5
+.github/dependabot.yml       Weekly dependency updates with a two day cooldown
 bin/release                  Bumps the version, commits and tags a release
 .github/workflows/release.yml  Builds the zip and publishes the GitHub release on a v* tag
 SPEC.md                      The specification
 CLAUDE.md, docs/agents/      Instructions for coding agents (issue tracker, triage labels, domain docs)
 ```
 
-For local development, symlink the repo into a site's `wp-content/plugins/accept-markdown`.
+For local development, symlink the repo into a site's `wp-content/plugins/circleone-accept-markdown`.
 
-Only `accept-markdown.php`, `readme.txt`, `LICENSE` and `vendor_prefixed/` belong in a release. `vendor/` holds dev tools.
+Only `circleone-accept-markdown.php`, `readme.txt`, `LICENSE` and `vendor_prefixed/` belong in a release. `vendor/` holds dev tools.
 
 ### Build
 
@@ -425,10 +428,12 @@ Versions follow semver from the commit types: `feat` bumps minor, `fix`, `docs` 
 2. Run `bin/release X.Y.Z`. It checks that the tree is clean, on `main` and that `vendor_prefixed/` matches `composer build`, then sets the version in the plugin header and `readme.txt`, commits and tags `vX.Y.Z`.
 3. Push: `git push origin main vX.Y.Z`.
 
-The tag triggers `.github/workflows/release.yml`, which verifies the version, zips `accept-markdown.php`, `readme.txt`, `LICENSE` and `vendor_prefixed/` under an `accept-markdown/` folder and publishes a GitHub release with the zip attached. Install it by uploading the zip in WordPress or unpacking it into `wp-content/plugins/`.
+The tag triggers `.github/workflows/release.yml`, which verifies the version, zips `circleone-accept-markdown.php`, `readme.txt`, `LICENSE` and `vendor_prefixed/` under a `circleone-accept-markdown/` folder and publishes a GitHub release with `circleone-accept-markdown.zip` and `sbom-spdx.json` attached. The SBOM is GitHub's dependency graph export for the repository in SPDX format: it lists the bundled converter and also the development tools, which are not shipped. Install it by uploading the zip in WordPress or unpacking it into `wp-content/plugins/`.
 
 The test mu-plugin is for test sites only. It registers test post types and a shortcode, hooks both filters, adds a login wall for `?am_test=gated`, a 403 for `?am_test=forbidden`, a stray-output content filter and two membership-style content gates, and turns off canonical redirects.
 
 ## License
 
-MIT. See `LICENSE`. The bundled converter, league/html-to-markdown, is MIT as well (`vendor_prefixed/LICENSE`).
+GPL-2.0-or-later. See `LICENSE`. Versions up to 0.6.0 were released under the MIT license. The bundled converter, league/html-to-markdown, is MIT (`vendor_prefixed/LICENSE`).
+
+Copyright (C) 2026 CircleOne / Teemu Jönkkäri

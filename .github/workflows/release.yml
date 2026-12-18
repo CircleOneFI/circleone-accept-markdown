@@ -1,10 +1,11 @@
 name: Release
 
 # Pushing a v* tag (see bin/release) builds the plugin zip with only the shipped files and publishes a GitHub release
-# whose notes are that version's changelog entry from readme.txt.
+# whose notes are that version's changelog entry from readme.txt. Installed plugins find their updates from the
+# latest release.
 on:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: write
@@ -13,25 +14,42 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.4'
+          coverage: none
 
       - name: Check that the tag matches the plugin version and has a changelog entry
         run: |
           version="${GITHUB_REF_NAME#v}"
-          header=$(sed -n 's/^ \* Version: *//p' accept-markdown.php)
+          header=$(sed -n 's/^ \* Version: *//p' circleone-accept-markdown.php)
           stable=$(sed -n 's/^Stable tag: *//p' readme.txt)
-          test "$header" = "$version" || { echo "Plugin header says $header, tag says $version"; exit 1; }
-          test "$stable" = "$version" || { echo "readme.txt Stable tag says $stable, tag says $version"; exit 1; }
-          grep -q "^= $version =" readme.txt || { echo "readme.txt has no '= $version =' changelog entry"; exit 1; }
-          php -l accept-markdown.php
+          test "$header" = "$version" || { echo "::error::Plugin header says $header, tag says $version"; exit 1; }
+          test "$stable" = "$version" || { echo "::error::readme.txt Stable tag says $stable, tag says $version"; exit 1; }
+          grep -q "^= $version =" readme.txt || { echo "::error::readme.txt has no '= $version =' changelog entry"; exit 1; }
+          php -l circleone-accept-markdown.php
 
+      # The zip holds one folder, circleone-accept-markdown/, and its name carries no version, so the address of the
+      # latest release's zip stays the same.
       - name: Build the plugin zip
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          mkdir -p build/accept-markdown
-          cp -R accept-markdown.php readme.txt LICENSE vendor_prefixed build/accept-markdown/
-          (cd build && zip -rq "../accept-markdown-$version.zip" accept-markdown)
-          unzip -l "accept-markdown-$version.zip"
+          mkdir -p build/circleone-accept-markdown
+          cp -R circleone-accept-markdown.php readme.txt LICENSE vendor_prefixed build/circleone-accept-markdown/
+          (cd build && zip -rq -X ../circleone-accept-markdown.zip circleone-accept-markdown)
+          unzip -l circleone-accept-markdown.zip
+
+      # GitHub's dependency graph export for this repository: the bundled converter and the development tools
+      # (which are not shipped), from composer.lock. No other tool or token is needed.
+      - name: Write the software bill of materials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/dependency-graph/sbom" --jq .sbom > sbom-spdx.json
+          grep -q '"league/html-to-markdown"' sbom-spdx.json
 
       - name: Publish the GitHub release
         env:
@@ -39,4 +57,7 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           awk -v v="$version" '$0 == "= " v " =" {p=1; next} /^(= |== )/ {p=0} p' readme.txt > notes.md
-          gh release create "$GITHUB_REF_NAME" "accept-markdown-$version.zip" --title "$version" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" circleone-accept-markdown.zip sbom-spdx.json \
+            --verify-tag \
+            --title "$version" \
+            --notes-file notes.md

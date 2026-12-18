@@ -1,0 +1,30 @@
+# Version updates for the Composer dependencies (the bundled converter and the development tools) and for the GitHub
+# Actions the workflows use. A new version is proposed two days after it was published at the earliest, so a bad
+# release has time to be noticed.
+#
+# An update of league/html-to-markdown also needs `composer build` and the rebuilt vendor_prefixed/ committed to the
+# same pull request: the test workflow fails until then.
+#
+# The cooldown does not delay security updates. Those come from the repository settings (Dependabot alerts and
+# Dependabot security updates) and are opened as soon as an advisory is published.
+version: 2
+updates:
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 2
+    commit-message:
+      prefix: chore
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 2
+    commit-message:
+      prefix: chore
+      include: scope

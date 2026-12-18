@@ -1,8 +1,8 @@
 {
-    "name": "accept-markdown/accept-markdown",
+    "name": "circleonefi/circleone-accept-markdown",
     "description": "Serve a post as Markdown when the Accept header prefers text/markdown.",
     "type": "wordpress-plugin",
-    "license": "MIT",
+    "license": "GPL-2.0-or-later",
     "require": {
         "php": ">=8.4",
         "league/html-to-markdown": "5.2.6"

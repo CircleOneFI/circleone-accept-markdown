@@ -1,18 +1,30 @@
 <?php
 
 /**
- * Plugin Name: Accept Markdown
- * Plugin URI: https://github.com/teemujonkkari/accept-markdown
- * Description: Serves a public post as Markdown when the request's Accept header prefers text/markdown.
- * Version: 0.6.0
- * Author: Teemu Jönkkäri
- * Author URI: https://github.com/teemujonkkari
- * Requires at least: 7.1.3
- * Requires PHP: 8.4
- * License: MIT
- * License URI: https://opensource.org/licenses/MIT
- * Text Domain: accept-markdown
- * Update URI: https://github.com/teemujonkkari/accept-markdown
+ * Plugin Name:       CircleOne Markdown-vastaukset
+ * Plugin URI:        https://github.com/CircleOneFI/circleone-accept-markdown
+ * Description:       Vastaa julkisen artikkelin tai sivun pyyntöön Markdownina, kun pyynnön Accept-otsake suosii text/markdown-muotoa. Tarkoitettu tekoälyagenteille ja kielimalleille.
+ * Version:           0.7.0
+ * Requires at least: 7.2
+ * Requires PHP:      8.4
+ * Author:            CircleOne
+ * Author URI:        https://circleone.fi/
+ * License:           GPL-2.0-or-later
+ * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain:       circleone-accept-markdown
+ * Update URI:        https://github.com/CircleOneFI/circleone-accept-markdown
+ *
+ * Copyright (C) 2026 CircleOne / Teemu Jönkkäri
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
  */
 
 declare(strict_types=1);
@@ -28,7 +40,8 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/vendor_prefixed/vendor/autoload.php';
 
 const NON_CONTENT = 'script|style|iframe|noscript|template|form|object|embed|svg';
-const REPO        = 'teemujonkkari/accept-markdown';
+const REPO        = 'CircleOneFI/circleone-accept-markdown';
+const SLUG        = 'circleone-accept-markdown';
 
 /**
  * Specificity (2 exact, 1 type/*, 0 *\/*, -1 no match) and q-value of the most specific Accept entry matching
@@ -207,7 +220,7 @@ function latestRelease(): array {
 	);
 	$body     = json_decode( (string) wp_remote_retrieve_body( $response ), true );
 	$version  = ltrim( (string) ( $body['tag_name'] ?? '' ), 'v' );
-	$package  = 'https://github.com/' . REPO . "/releases/download/v$version/accept-markdown-$version.zip";
+	$package  = 'https://github.com/' . REPO . "/releases/download/v$version/" . SLUG . '.zip';
 	$assets   = is_array( $body['assets'] ?? null ) ? $body['assets'] : array();
 	$release  = preg_match( '/^\d+\.\d+\.\d+\z/', $version ) === 1 && in_array( $package, array_column( $assets, 'browser_download_url' ), true )
 		? array(
@@ -232,7 +245,7 @@ add_filter(
 		}
 
 		return array(
-			'slug'    => 'accept-markdown',
+			'slug'    => SLUG,
 			'version' => $release['version'],
 			'url'     => 'https://github.com/' . REPO . '/releases/tag/v' . $release['version'],
 			'package' => $release['package'],
@@ -246,7 +259,7 @@ add_filter(
 add_filter(
 	'plugins_api',
 	function ( mixed $result, string $action, object $args ): mixed {
-		if ( $action !== 'plugin_information' || ( $args->slug ?? null ) !== 'accept-markdown' || ( $release = latestRelease() ) === array() ) {
+		if ( $action !== 'plugin_information' || ( $args->slug ?? null ) !== SLUG || ( $release = latestRelease() ) === array() ) {
 			return $result;
 		}
 		$header = get_file_data(
@@ -259,7 +272,7 @@ add_filter(
 
 		return (object) array(
 			'name'          => $header['name'],
-			'slug'          => 'accept-markdown',
+			'slug'          => SLUG,
 			'version'       => $release['version'],
 			'homepage'      => 'https://github.com/' . REPO,
 			'download_link' => $release['package'],
