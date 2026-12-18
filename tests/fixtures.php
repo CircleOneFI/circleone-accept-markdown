@@ -173,7 +173,16 @@ am_fixture(
 
 // Slug collision: a draft with a published post's slug and an earlier date, which core allows (draft slugs are not
 // made unique) and which puts both into the singular main query, the published post first.
-am_fixture( 'am-collision', 'Slug collision', $p( 'amCollisionPublishedMarker' ), array( 'post_date' => '2024-06-01 10:00:00' ) );
+$collisionId = am_fixture(
+	'am-collision',
+	'Slug collision',
+	$p( 'amCollisionPublishedMarker' ),
+	array( 'post_date' => '2024-06-01 10:00:00' ),
+	array(
+		'title'       => 'Slug collision',
+		'post_status' => 'publish',
+	)
+);
 am_fixture(
 	'am-collision',
 	'Slug collision draft',
@@ -181,12 +190,18 @@ am_fixture(
 	array(
 		'post_status' => 'draft',
 		'post_date'   => '2023-01-01 10:00:00',
+		// Without this WordPress resets a draft's date to now on every update, which would put the draft first.
+		'edit_date'   => true,
 	),
 	array(
 		'title'       => 'Slug collision draft',
 		'post_status' => 'draft',
 	)
 );
+// On a later run the draft already holds the slug, so WordPress saves the published post as am-collision-2. Put the
+// slug back, or the published post leaves the query this fixture exists for.
+$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_name' => 'am-collision' ), array( 'ID' => $collisionId ) );
+clean_post_cache( $collisionId );
 
 // Nested rendering: a Query Loop whose Post Content and Post Excerpt blocks render another post.
 $nestedTag      = term_exists( 'am-nested', 'post_tag' ) ?: wp_insert_term( 'am-nested', 'post_tag' );
