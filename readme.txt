@@ -4,7 +4,7 @@ Tags: markdown, ai, llm, content negotiation, api
 Requires at least: 7.2
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.7.1
+Stable tag: 0.7.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -101,6 +101,9 @@ Not with a standards-compliant HTTP cache: every response carries `Vary: Accept`
 No. The only trigger is the `Accept` header. There are no new URLs or rewrite rules.
 
 == Changelog ==
+
+= 0.7.2 =
+* Finnish translation of the plugin's name and description. A user whose language is Finnish sees "CircleOne Markdown-vastaukset" and a Finnish description in the plugin list. Others see the English ones.
 
 = 0.7.1 =
 * The plugin is now called CircleOne Accept Markdown and its description is in English, like the rest of its documentation. Version 0.7.0 was CircleOne Markdown-vastaukset. Nothing else changes: the folder, the main file and the filters keep their names.

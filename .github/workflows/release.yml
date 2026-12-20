@@ -38,7 +38,7 @@ jobs:
       - name: Build the plugin zip
         run: |
           mkdir -p build/circleone-accept-markdown
-          cp -R circleone-accept-markdown.php readme.txt LICENSE vendor_prefixed build/circleone-accept-markdown/
+          cp -R circleone-accept-markdown.php readme.txt LICENSE languages vendor_prefixed build/circleone-accept-markdown/
           (cd build && zip -rq -X ../circleone-accept-markdown.zip circleone-accept-markdown)
           unzip -l circleone-accept-markdown.zip
 

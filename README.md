@@ -340,6 +340,7 @@ The browser request should turn into a cache hit on the second run and stay `tex
 ```text
 circleone-accept-markdown.php  The whole plugin
 readme.txt                   WordPress.org plugin readme
+languages/                   Finnish translation of the name and description (.pot, .po, .mo)
 vendor_prefixed/             Prefixed converter (built, shipped)
 composer.json, composer.lock Pinned dependencies and scripts
 scoper.inc.php               php-scoper config for the prefixed build
@@ -348,6 +349,7 @@ phpcs.xml.dist               Coding standard (composer lint)
 tests/
   Pest.php                   HTTP request helpers
   *Test.php                  Black-box HTTP tests
+  TranslationsTest.php       Keeps the translation files in step with the plugin header (no site needed)
   fixtures.php               Test content, run with wp eval-file
   accept-markdown-test.php   Test mu-plugin (CPTs, shortcode, filters)
   compose.yml, htaccess      Disposable WordPress in Docker for the suite
@@ -362,7 +364,17 @@ CLAUDE.md, docs/agents/      Instructions for coding agents (issue tracker, tria
 
 For local development, symlink the repo into a site's `wp-content/plugins/circleone-accept-markdown`.
 
-Only `circleone-accept-markdown.php`, `readme.txt`, `LICENSE` and `vendor_prefixed/` belong in a release. `vendor/` holds dev tools.
+Only `circleone-accept-markdown.php`, `readme.txt`, `LICENSE`, `languages/` and `vendor_prefixed/` belong in a release. `vendor/` holds dev tools.
+
+### Translations
+
+The plugin has no screens of its own, so the only texts an administrator sees are its name and description in the plugin list. They are written in English in the plugin header. `languages/` holds a Finnish translation, which WordPress applies for a user whose language is Finnish ("CircleOne Markdown-vastaukset"). The `Domain Path` header tells WordPress where the files are.
+
+When the name or the description in the header changes, update `languages/circleone-accept-markdown.pot` and `languages/circleone-accept-markdown-fi.po` and compile the `.mo` file. The tests fail until the three agree with the header.
+
+```sh
+msgfmt -o languages/circleone-accept-markdown-fi.mo languages/circleone-accept-markdown-fi.po
+```
 
 ### Build
 
@@ -428,7 +440,7 @@ Versions follow semver from the commit types: `feat` bumps minor, `fix`, `docs` 
 2. Run `bin/release X.Y.Z`. It checks that the tree is clean, on `main` and that `vendor_prefixed/` matches `composer build`, then sets the version in the plugin header and `readme.txt`, commits and tags `vX.Y.Z`.
 3. Push: `git push origin main vX.Y.Z`.
 
-The tag triggers `.github/workflows/release.yml`, which verifies the version, zips `circleone-accept-markdown.php`, `readme.txt`, `LICENSE` and `vendor_prefixed/` under a `circleone-accept-markdown/` folder and publishes a GitHub release with `circleone-accept-markdown.zip` and `sbom-spdx.json` attached. The SBOM is GitHub's dependency graph export for the repository in SPDX format: it lists the bundled converter and also the development tools, which are not shipped. Install it by uploading the zip in WordPress or unpacking it into `wp-content/plugins/`.
+The tag triggers `.github/workflows/release.yml`, which verifies the version, zips `circleone-accept-markdown.php`, `readme.txt`, `LICENSE`, `languages/` and `vendor_prefixed/` under a `circleone-accept-markdown/` folder and publishes a GitHub release with `circleone-accept-markdown.zip` and `sbom-spdx.json` attached. The SBOM is GitHub's dependency graph export for the repository in SPDX format: it lists the bundled converter and also the development tools, which are not shipped. Install it by uploading the zip in WordPress or unpacking it into `wp-content/plugins/`.
 
 The test mu-plugin is for test sites only. It registers test post types and a shortcode, hooks both filters, adds a login wall for `?am_test=gated`, a 403 for `?am_test=forbidden`, a stray-output content filter and two membership-style content gates, and turns off canonical redirects.
 
