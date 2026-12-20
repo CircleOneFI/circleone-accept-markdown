@@ -170,6 +170,24 @@ am_fixture(
 	// Sibling links with nothing between them, as flex-layout cards produce.
 	. "<!-- wp:html -->\n<div><a href=\"tel:0401234567\">0401234567</a><a href=\"mailto:am@example.invalid\">am@example.invalid</a><a href=\"https://example.com/more\">amMoreLink</a></div>\n<!-- /wp:html -->\n"
 );
+// Link syntax as plain text where the converter would not escape it: the title, directly inside a div, and directly
+// inside a figure, which the plugin turns into a div. An Author can write all three. wp_insert_post() unslashes, so
+// the div's "a\\\\b" is saved as a\b.
+am_fixture(
+	'am-escape',
+	'Title [amTitleLink](javascript:alert(1))',
+	$p( 'Paragraph [amParagraphLink](javascript:alert(2))' )
+	. "<!-- wp:html -->\n<div>Div [amDivLink](javascript:alert(3)) *amDivStar* a\\\\b</div>\n<!-- /wp:html -->\n\n"
+	. "<!-- wp:html -->\n<figure><img src=\"https://example.com/image.png\" alt=\"An image\"/>[amFigureLink](javascript:alert(4))</figure>\n<!-- /wp:html -->\n"
+);
+// Non-content elements nested deeper than the plugin's pass limit (32).
+am_fixture(
+	'am-nesting',
+	'Nesting',
+	$p( 'Before the nesting.' )
+	. "<!-- wp:html -->\n" . str_repeat( '<object data="x">', 40 ) . 'amDeepInnerMarker' . str_repeat( '</object>', 40 ) . "\n<!-- /wp:html -->\n\n"
+	. $p( 'amAfterDeepMarker' )
+);
 
 // Slug collision: a draft with a published post's slug and an earlier date, which core allows (draft slugs are not
 // made unique) and which puts both into the singular main query, the published post first.

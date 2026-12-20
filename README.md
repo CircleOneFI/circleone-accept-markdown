@@ -176,12 +176,13 @@ Notes on the chain:
 - **Gates in the template layer do not run.** The handler serves Markdown and exits on `template_redirect`, so a gate on `template_include`, `get_header`, inside a theme template file, or on `template_redirect` registered after this plugin at the same last priority never runs for a Markdown request. This is the same exposure core gives a published post through the REST API, feeds and oEmbed. Gates on the query, on `the_content` and on `template_redirect` before the handler are honoured.
 - **Nested blocks go through the same chain.** A Query Loop with Post Content, a Post Excerpt or a Latest Posts excerpt calls `the_content` for the posts it renders, so the same gates apply to them.
 - **Shortcodes and third-party filters run**, as on the page. Share buttons or related-post text can appear; see Known trade-offs.
-- **Step 2 runs before kses on purpose.** kses deletes disallowed tags but keeps the text between them, which would put script source and CSS into the Markdown. Closed elements go innermost first, then one pass removes everything from the first unclosed opener to the end, so malformed markup fails closed and a run of unclosed openers costs one pass, not one per opener.
+- **Step 2 runs before kses on purpose.** kses deletes disallowed tags but keeps the text between them, which would put script source and CSS into the Markdown. Closed elements go innermost first, then one pass removes everything from the first unclosed opener to the end, so malformed markup fails closed and a run of unclosed openers costs one pass, not one per opener. The innermost-first step stops after 32 passes, so deep nesting cannot make one request cost a pass per level; whatever is still nested then goes with everything after it.
 - **Code blocks** lose syntax-highlighter markup and become plain fenced code.
 - **Tables** become Markdown pipe tables.
 - **Images inside figures** are kept on their own line, followed by the caption.
 - **Adjacent links** with nothing between them (phone, email and "read more" in a flex-layout card) get a space, since the page keeps them apart with CSS only.
-- **The title** is entity-decoded, stripped of tags and collapsed to a single line, so it cannot inject extra Markdown structure.
+- **The title** is entity-decoded, stripped of tags, collapsed to a single line and escaped like body text, so it cannot inject extra Markdown structure or a link.
+- **Text is escaped everywhere.** The converter leaves text directly inside a `<div>` unescaped, so the plugin escapes it itself; otherwise `[x](javascript:...)` written as text in a div or a figure would become a live link.
 - **Comments** (WordPress comments) are never queried or rendered: no comment text, authors, counts, forms or Latest Comments, even when the post contains comment blocks.
 
 Output is `# <title>`, a blank line, then the body, with at most one blank line in a row.

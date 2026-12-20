@@ -33,6 +33,9 @@ declare(strict_types=1);
 namespace AcceptMarkdown;
 
 use AcceptMarkdown\Vendor\League\HTMLToMarkdown\Converter\TableConverter;
+use AcceptMarkdown\Vendor\League\HTMLToMarkdown\Converter\TextConverter;
+use AcceptMarkdown\Vendor\League\HTMLToMarkdown\Element;
+use AcceptMarkdown\Vendor\League\HTMLToMarkdown\ElementInterface;
 use AcceptMarkdown\Vendor\League\HTMLToMarkdown\HtmlConverter;
 use WP_Post;
 
@@ -41,8 +44,11 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/vendor_prefixed/vendor/autoload.php';
 
 const NON_CONTENT = 'script|style|iframe|noscript|template|form|object|embed|svg';
+const MAX_NESTING = 32;
 const REPO        = 'CircleOneFI/circleone-accept-markdown';
 const SLUG        = 'circleone-accept-markdown';
+// The Markdown characters the converter escapes in text: backslash, emphasis and link brackets.
+const MARKDOWN_SPECIAL = '/[\\\\*_\[\]]/';
 
 /**
  * Specificity (2 exact, 1 type/*, 0 *\/*, -1 no match) and q-value of the most specific Accept entry matching
@@ -151,10 +157,12 @@ function render( WP_Post $post ): string {
 	// Remove non-content elements with everything inside them: closed ones innermost first (one pass per nesting
 	// level), then everything from the first unclosed opener to the end in a single pass, so malformed markup fails
 	// closed without a pass per opener. This runs before kses because kses deletes disallowed tags but keeps the text
-	// between them.
+	// between them. Each pass reads the whole document, so nesting deeper than MAX_NESTING is not unwrapped level by
+	// level: the single pass removes everything from its outermost opener to the end, which fails closed too.
+	$passes = 0;
 	do {
 		$html = preg_replace( '#<(' . NON_CONTENT . ')\b[^>]*>(?:(?!<\1\b).)*?</\1\s*>#is', '', $html, -1, $count );
-	} while ( $count > 0 );
+	} while ( $count > 0 && ++$passes < MAX_NESTING );
 	$html = preg_replace( '#<(?:' . NON_CONTENT . ')\b.*$#is', '', $html );
 	$html = wp_kses_post( $html );
 
@@ -183,8 +191,24 @@ function render( WP_Post $post ): string {
 		)
 	);
 	$converter->getEnvironment()->addConverter( new TableConverter() );
+	// The converter leaves text directly inside a <div> unescaped, for when it keeps the div as HTML. With strip_tags
+	// it never does, so such text would turn into Markdown, a javascript: link included. Escape it as all other text is
+	// escaped, before the converter's own steps, which already handle "|", "#", "<" and backticks for it.
+	$converter->getEnvironment()->addConverter(
+		new class() extends TextConverter {
+			public function convert( ElementInterface $element ): string {
+				if ( $element instanceof Element && $element->getParent()?->getTagName() === 'div' ) {
+					$node            = ( fn (): \DOMNode => $this->node )->call( $element );
+					$node->nodeValue = preg_replace( MARKDOWN_SPECIAL, '\\\\$0', (string) $node->nodeValue );
+				}
 
-	$title = wp_strip_all_tags( html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), true );
+				return parent::convert( $element );
+			}
+		}
+	);
+
+	// Escaped like text in the body, so a title cannot make a link or other Markdown.
+	$title = preg_replace( MARKDOWN_SPECIAL, '\\\\$0', wp_strip_all_tags( html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), true ) );
 
 	return '# ' . $title . "\n\n" . preg_replace( "/\n(?:[ \t]*\n){2,}/", "\n\n", trim( $converter->convert( $html ) ) ) . "\n";
 }

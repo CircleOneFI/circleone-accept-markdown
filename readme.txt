@@ -102,6 +102,10 @@ No. The only trigger is the `Accept` header. There are no new URLs or rewrite ru
 
 == Changelog ==
 
+= 0.7.3 =
+* Security: Markdown link syntax written as text in a post title, directly inside a div or in a figure is now escaped, so an Author can no longer put a live link, a javascript: one included, into the Markdown.
+* Security: removing scripts, styles and other non-content elements stops after 32 nesting levels and removes the rest, so a deeply nested post can no longer make each Markdown request slow.
+
 = 0.7.2 =
 * Finnish translation of the plugin's name and description. A user whose language is Finnish sees "CircleOne Markdown-vastaukset" and a Finnish description in the plugin list. Others see the English ones.
 

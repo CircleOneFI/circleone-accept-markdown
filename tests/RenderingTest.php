@@ -73,6 +73,29 @@ it(
 );
 
 it(
+	'removes everything from non-content elements nested deeper than the pass limit to the end',
+	function (): void {
+		$body = markdown( '/am-nesting/' )->body;
+
+		expect( $body )->toContain( 'Before the nesting.' )->not->toContain( 'amDeepInnerMarker' )->not->toContain( 'amAfterDeepMarker' );
+	}
+);
+
+it(
+	'escapes link syntax written as text in the title, a div and a figure',
+	function (): void {
+		$body = markdown( '/am-escape/' )->body;
+
+		expect( $body )->toStartWith( "# Title \\[amTitleLink\\](javascript:alert(1))\n\n" )
+		->toContain( 'Paragraph \\[amParagraphLink\\](javascript:alert(2))' )
+		->toContain( 'Div \\[amDivLink\\](javascript:alert(3)) \\*amDivStar\\* a\\\\b' )
+		->toContain( '\\[amFigureLink\\](javascript:alert(4))' )
+		// A bracket without a backslash before it would start a live link.
+		->not->toMatch( '/(?<!\\\\)\[am\w+Link\]/' );
+	}
+);
+
+it(
 	'converts tables, code and figures cleanly',
 	function (): void {
 		$body = markdown( '/am-convert/' )->body;
