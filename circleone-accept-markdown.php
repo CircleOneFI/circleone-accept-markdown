@@ -1,10 +1,10 @@
 <?php
 
 /**
- * Plugin Name:       CircleOne Markdown-vastaukset
+ * Plugin Name:       CircleOne Accept Markdown
  * Plugin URI:        https://github.com/CircleOneFI/circleone-accept-markdown
- * Description:       Vastaa julkisen artikkelin tai sivun pyyntöön Markdownina, kun pyynnön Accept-otsake suosii text/markdown-muotoa. Tarkoitettu tekoälyagenteille ja kielimalleille.
- * Version:           0.7.0
+ * Description:       Serves a public post or page as Markdown when the request's Accept header prefers text/markdown. For AI agents and language models.
+ * Version:           0.7.1
  * Requires at least: 7.2
  * Requires PHP:      8.4
  * Author:            CircleOne

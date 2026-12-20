@@ -1,10 +1,10 @@
-=== CircleOne Markdown-vastaukset ===
+=== CircleOne Accept Markdown ===
 Contributors: teemujonkkari
 Tags: markdown, ai, llm, content negotiation, api
 Requires at least: 7.2
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.7.0
+Stable tag: 0.7.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ Serves a public post as Markdown when the request's Accept header prefers text/m
 
 == Description ==
 
-CircleOne Markdown-vastaukset (formerly Accept Markdown) is built for AI agents, LLM tooling and scripts that want a post's content without parsing a theme's HTML.
+CircleOne Accept Markdown is built for AI agents, LLM tooling and scripts that want a post's content without parsing a theme's HTML.
 
     $ curl -H 'Accept: text/markdown' https://example.com/hello-world/
     # Hello world!
@@ -101,6 +101,9 @@ Not with a standards-compliant HTTP cache: every response carries `Vary: Accept`
 No. The only trigger is the `Accept` header. There are no new URLs or rewrite rules.
 
 == Changelog ==
+
+= 0.7.1 =
+* The plugin is now called CircleOne Accept Markdown and its description is in English, like the rest of its documentation. Version 0.7.0 was CircleOne Markdown-vastaukset. Nothing else changes: the folder, the main file and the filters keep their names.
 
 = 0.7.0 =
 * Renamed to CircleOne Markdown-vastaukset. The plugin folder and main file are now circleone-accept-markdown and the repository is CircleOneFI/circleone-accept-markdown, so a site that has 0.6.0 or older installs this version as a new plugin: deactivate the old plugin, install and activate this one, then delete the old one. The filters `accept_markdown/allowed` and `accept_markdown/output` and the post type support feature `accept-markdown` keep their names.

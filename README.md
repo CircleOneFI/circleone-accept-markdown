@@ -1,6 +1,6 @@
-# CircleOne Markdown-vastaukset
+# CircleOne Accept Markdown
 
-Formerly Accept Markdown. A WordPress plugin that serves a public post as Markdown when the request's `Accept` header prefers `text/markdown`. Everything else gets the normal HTML page.
+A WordPress plugin that serves a public post as Markdown when the request's `Accept` header prefers `text/markdown`. Everything else gets the normal HTML page.
 
 ```console
 $ curl -H 'Accept: text/markdown' https://example.com/hello-world/
