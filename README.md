@@ -196,6 +196,7 @@ A Markdown response is `200` with these headers:
 | Header | Value | Purpose |
 |---|---|---|
 | `Content-Type` | `text/markdown; charset=<blog charset>` | Lets clients decode it |
+| `Content-Language` | The page's language tag, for example `fi` or `en-US` | Same value as the HTML page's `lang` attribute |
 | `Vary` | `Accept` | Caches key on the Accept header |
 | `Cache-Control` | none, like the HTML page | The HTTP cache treats both representations the same |
 | `X-Content-Type-Options` | `nosniff` | Browsers never sniff it as HTML |
@@ -277,6 +278,33 @@ add_filter('accept_markdown/output', function (string $markdown, WP_Post $post):
 }, 10, 2);
 ```
 
+The body carries no metadata, and of the headers only `Content-Language` describes the post. A client that hands just the body to a language model loses the headers, so if your readers need the address, the modified time or the language in the text, add front matter:
+
+```php
+// Put YAML front matter before the title.
+add_filter('accept_markdown/output', function (string $markdown, WP_Post $post): string {
+    return sprintf(
+        "---\nurl: %s\nmodified: %s\nlanguage: %s\n---\n\n%s",
+        get_permalink($post),
+        get_post_modified_time('c', true, $post),
+        get_bloginfo('language'),
+        $markdown
+    );
+}, 10, 2);
+```
+
+```markdown
+---
+url: https://example.com/hello-world/
+modified: 2026-12-21T09:30:00+00:00
+language: en-US
+---
+
+# Hello world!
+```
+
+These three values are safe as plain YAML. Quote free text such as a title or an author name, for example with `wp_json_encode()`, whose output is a valid YAML string. The modified time is the post's own: it does not change when a dynamic block in the post shows new content.
+
 If the filter throws, the visitor gets the normal HTML page.
 
 ## Security model
@@ -330,7 +358,9 @@ The browser request should turn into a cache hit on the second run and stay `tex
 - No comments in any form.
 - No 406 responses.
 - No site-level discovery file, no `robots.txt` entry and no RSS-style autodiscovery. The `Link` header and the head tag described under Response headers are the only advertising.
-- No front matter or metadata (author, dates, taxonomies). Use `accept_markdown/output` if you need it.
+- No front matter or metadata (author, dates, taxonomies) in the body. Use `accept_markdown/output` if you need it; see the front matter example there. The only metadata sent is the language, as `Content-Language`.
+- No `Last-Modified` header. The REST API gives a post's `modified_gmt`.
+- No list of the site's addresses. Take them from the sitemap (`/wp-sitemap.xml`) or the REST API (`/wp-json/wp/v2/posts`, `/wp-json/wp/v2/pages`), whose items carry `link` and `modified_gmt`.
 - No conversion cache, settings page, options or WP-CLI commands.
 - No rate limiting; that belongs to the web server or CDN.
 

@@ -102,6 +102,9 @@ No. The only trigger is the `Accept` header. There are no new URLs or rewrite ru
 
 == Changelog ==
 
+= 0.8.0 =
+* Markdown responses carry a `Content-Language` header with the same language tag as the HTML page's `lang` attribute, for example `fi` or `en-US`.
+
 = 0.7.3 =
 * Security: Markdown link syntax written as text in a post title, directly inside a div or in a figure is now escaped, so an Author can no longer put a live link, a javascript: one included, into the Markdown.
 * Security: removing scripts, styles and other non-content elements stops after 32 nesting levels and removes the rest, so a deeply nested post can no longer make each Markdown request slow.

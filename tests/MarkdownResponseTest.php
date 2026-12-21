@@ -6,9 +6,13 @@ it(
 	'serves a published post as Markdown with the full header set',
 	function (): void {
 		$response = markdown( '/am-post/' );
+		// The language must be the one the HTML page states in its lang attribute.
+		preg_match( '/<html\b[^>]*\slang="([^"]+)"/', browser( '/am-post/' )->body, $lang );
 
 		expect( $response->status )->toBe( 200 )
 		->and( $response->header( 'content-type' ) )->toBe( 'text/markdown; charset=UTF-8' )
+		->and( $lang[1] ?? null )->not->toBeNull()
+		->and( $response->header( 'content-language' ) )->toBe( $lang[1] ?? null )
 		->and( $response->header( 'vary' ) )->toContain( 'Accept' )
 		->and( $response->header( 'cache-control' ) )->toBe( browser( '/am-post/' )->header( 'cache-control' ) )
 		->and( $response->header( 'x-content-type-options' ) )->toBe( 'nosniff' )

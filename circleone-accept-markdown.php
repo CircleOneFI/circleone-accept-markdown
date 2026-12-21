@@ -376,6 +376,8 @@ add_action(
 		// No Cache-Control of its own: the HTTP cache stores Markdown like the HTML page, as a Vary: Accept variant.
 		status_header( 200 );
 		header( 'Content-Type: text/markdown; charset=' . get_option( 'blog_charset' ) );
+		// The language tag WordPress prints as the HTML page's lang attribute, so both representations state the same one.
+		header( 'Content-Language: ' . get_bloginfo( 'language' ) );
 		header( 'X-Content-Type-Options: nosniff' );
 		header( "Content-Security-Policy: default-src 'none'; sandbox" );
 		header( 'X-Robots-Tag: noindex' );

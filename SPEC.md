@@ -84,6 +84,7 @@ Markdown responses are cached by the HTTP cache in front of the site exactly lik
 58. As an AI agent, I want every eligible post's response, HTML or Markdown, to carry `Link: <permalink>; rel="alternate"; type="text/markdown"`, and its HTML head to carry the matching `<link rel="alternate" type="text/markdown">` next to the JSON and RSS alternates WordPress already prints, so that I can discover the Markdown representation from a HEAD request or from the page, whichever I parse. Non-eligible posts and non-singular pages carry neither, so they never promise Markdown that a request would not get.
 57. As a site owner, I want updates offered through the normal WordPress updater from this repository's GitHub releases, with an `Update URI` header so WordPress never asks WordPress.org about this slug, so that I get updates without the plugin being in the directory and no directory plugin of the same name can ever be offered in its place.
 59. As an AI agent sending `Accept: text/markdown, text/html` (with or without `*/*`), I want Markdown, so that naming `text/markdown` counts as preferring it. A tie at equal q goes to Markdown only when `text/markdown` is named exactly: `*/*` or `text/*` alone still get HTML, and browsers never name `text/markdown`. This departs from a strict reading of RFC 9110, where list order carries no preference, because that is the header Claude Code's fetch tool and Cloudflare's documented client send.
+60. As an AI agent or a script that stores the Markdown, I want the response to carry `Content-Language` with the language tag WordPress prints as the HTML page's `lang` attribute, so that I know the document's language from a standard header instead of guessing it from the text.
 
 ## Implementation Decisions
 
@@ -123,6 +124,7 @@ Markdown responses are cached by the HTTP cache in front of the site exactly lik
   - Status 200.
   - Headers:
     - `Content-Type: text/markdown; charset=<blog charset>`
+    - `Content-Language: <language tag>`, the value of `get_bloginfo( 'language' )`, which is what the HTML page's `lang` attribute carries (`fi`, `en-US`)
     - `Vary: Accept`
     - no `Cache-Control` of its own, so the HTTP cache applies the same policy as to the HTML page
     - `X-Content-Type-Options: nosniff`
@@ -201,7 +203,9 @@ Markdown responses are cached by the HTTP cache in front of the site exactly lik
 - A conversion or response cache.
 - Caches that ignore `Vary`: a CDN or proxy that stores HTML without keying on `Accept` (Cloudflare with a cache-everything rule, Varnish or Nginx configured to ignore `Vary`). The plugin sends the standard headers and nothing else; whoever runs such a cache configures it to bypass or vary on `Accept`. A `no-store` opt-out (the `accept_markdown/cacheable` filter) existed from 0.3.0 to 0.4.1 and was removed, because a cache that ignores `Vary` usually ignores `Cache-Control` too, so the opt-out could not promise anything, and the plugin cannot detect from inside a request what the cache in front does with its headers.
 - Settings pages, options, WP-CLI commands.
-- Front matter or metadata (author, dates, taxonomies) in the output; the output filter is the extension point if needed.
+- Front matter or metadata (author, dates, taxonomies) in the body; the output filter is the extension point if needed. The language (story 60) is the only metadata the plugin sends, and it is a header.
+- A `Last-Modified` header, decided 2026-12-21. WordPress sends none for the HTML page and the responses carry no `Cache-Control`, so the header would let clients guess a freshness lifetime for the Markdown alone. The post's modified time also does not change when a dynamic block's output does, so a cache answering a conditional request could return a wrong 304. A client that needs the time gets `modified_gmt` from the REST API.
+- A list of the site's addresses. The sitemap and the REST API already provide one.
 - Rate limiting; that belongs to the web server or CDN.
 - Multisite-specific behaviour beyond what works per site by default.
 
