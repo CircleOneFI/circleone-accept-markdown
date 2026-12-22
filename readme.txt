@@ -4,7 +4,7 @@ Tags: markdown, ai, llm, content negotiation, api
 Requires at least: 7.2
 Tested up to: 7.2
 Requires PHP: 8.4
-Stable tag: 0.8.0
+Stable tag: 0.8.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -101,6 +101,9 @@ Not with a standards-compliant HTTP cache: every response carries `Vary: Accept`
 No. The only trigger is the `Accept` header. There are no new URLs or rewrite rules.
 
 == Changelog ==
+
+= 0.8.1 =
+* WordPress's Updates page and the "View details" window now show which WordPress and PHP the plugin requires and which WordPress it is tested with.
 
 = 0.8.0 =
 * Markdown responses carry a `Content-Language` header with the same language tag as the HTML page's `lang` attribute, for example `fi` or `en-US`.
