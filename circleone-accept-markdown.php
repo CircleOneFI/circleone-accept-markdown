@@ -260,6 +260,37 @@ function latestRelease(): array {
 	return $release;
 }
 
+/**
+ * Which WordPress and PHP the plugin requires and which WordPress it is tested with, for the Updates page and the
+ * "View details" window; a value that is not known is left out. These are the installed version's values: a GitHub
+ * release does not carry them.
+ * The "Tested up to" line of readme.txt names a release series ("7.2"), and WordPress compares it with the running
+ * version as it is, so on 7.2.1 the plugin would count as untested. As on WordPress.org, a patch release of the
+ * tested series is answered with the running version.
+ *
+ * @return array<string, string>
+ */
+function compatibility(): array {
+	$readme  = __DIR__ . '/readme.txt';
+	$tested  = is_readable( $readme ) ? get_file_data( $readme, array( 'tested' => 'Tested up to' ) )['tested'] : '';
+	$running = (string) preg_replace( '/-.*$/', '', get_bloginfo( 'version' ) );
+	$header  = get_file_data(
+		__FILE__,
+		array(
+			'requires'     => 'Requires at least',
+			'requires_php' => 'Requires PHP',
+		)
+	);
+
+	return array_filter(
+		array(
+			...$header,
+			'tested' => $tested !== '' && str_starts_with( $running, $tested . '.' ) ? $running : $tested,
+		),
+		'strlen'
+	);
+}
+
 // Updates from GitHub releases, through the normal WordPress updater. The Update URI header makes WordPress ask this
 // filter instead of WordPress.org; WordPress compares the version itself.
 add_filter(
@@ -274,6 +305,7 @@ add_filter(
 			'version' => $release['version'],
 			'url'     => 'https://github.com/' . REPO . '/releases/tag/v' . $release['version'],
 			'package' => $release['package'],
+			...compatibility(),
 		);
 	},
 	10,
@@ -305,6 +337,7 @@ add_filter(
 				'description' => wpautop( esc_html( $header['description'] ) ),
 				'changelog'   => '<h4>' . esc_html( $release['version'] ) . '</h4>' . wpautop( esc_html( $release['notes'] ) ),
 			),
+			...compatibility(),
 		);
 	},
 	10,
