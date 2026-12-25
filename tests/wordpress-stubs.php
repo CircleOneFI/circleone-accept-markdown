@@ -74,6 +74,9 @@ function wp_remote_retrieve_body( mixed $response ): string {
 /** Like WordPress: the body of the address in a temporary file, or a WP_Error. */
 function download_url( string $url, int $timeout = 300 ): string|WP_Error {
 	$GLOBALS['am_test_requests'][] = $url;
+	if ( preg_match( '#^https?://#i', $url ) !== 1 ) {
+		return new WP_Error( 'http_request_failed', 'A valid URL was not provided.' ); // as wp_safe_remote_get()
+	}
 	if ( ! isset( $GLOBALS['am_test_downloads'][ $url ] ) ) {
 		return new WP_Error( 'http_404', 'Not Found' );
 	}

@@ -56,6 +56,11 @@ const RELEASE_KEYS = array(
 // v0.9.0". The slug is in it because the CircleOne plugins share a key, so a signature for another plugin, for another
 // release (an older zip under a newer tag) or for anything else is refused.
 const SIGNATURE_NAMESPACE = SLUG . '-release';
+// An offered package is "circleone-signed:<zip URL>", and only verifyDownload() fetches it. Where this plugin is not
+// loaded when the update is installed (deactivated after the check, a site of a network where it is not network
+// active, wp --skip-plugins), WordPress's download_url() refuses the address, so the update fails instead of being
+// installed unchecked. The prefix is the same in every CircleOne plugin.
+const SIGNED_PACKAGE = 'circleone-signed:';
 // The Markdown characters the converter escapes in text: backslash, emphasis and link brackets.
 const MARKDOWN_SPECIAL = '/[\\\\*_\[\]]/';
 
@@ -262,7 +267,7 @@ function latestRelease(): array {
 	$release  = preg_match( '/^\d+\.\d+\.\d+\z/', $version ) === 1 && in_array( $package, $urls, true ) && in_array( $package . '.sig', $urls, true )
 		? array(
 			'version' => $version,
-			'package' => $package,
+			'package' => SIGNED_PACKAGE . $package,
 			'notes'   => (string) ( $body['body'] ?? '' ),
 		)
 		: array();
@@ -315,6 +320,10 @@ function compatibility(): array {
  * @param list<string>         $keys      trusted public keys; only tests pass other keys than RELEASE_KEYS
  */
 function verifyDownload( mixed $reply, string $package, mixed $upgrader = null, array $hookExtra = array(), array $keys = RELEASE_KEYS ): mixed {
+	// The offer's prefix; a plain URL, from an offer cached by an older version, is checked the same way.
+	if ( str_starts_with( $package, SIGNED_PACKAGE ) ) {
+		$package = substr( $package, strlen( SIGNED_PACKAGE ) );
+	}
 	$releases = 'https://github.com/' . REPO . '/releases/download/';
 	$ours     = ( $hookExtra['plugin'] ?? null ) === plugin_basename( __FILE__ );
 	if ( $reply !== false || ( ! $ours && strncasecmp( $package, $releases, strlen( $releases ) ) !== 0 ) ) {

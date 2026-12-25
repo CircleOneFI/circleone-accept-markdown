@@ -20,6 +20,7 @@ require_once UPDATER_PLUGIN;
 
 const UPDATER_RELEASE = 'https://github.com/CircleOneFI/circleone-accept-markdown/releases/download/';
 const UPDATER_PACKAGE = UPDATER_RELEASE . 'v0.2.0/circleone-accept-markdown.zip';
+const UPDATER_OFFERED = 'circleone-signed:' . UPDATER_PACKAGE;
 
 function signatureFixture( string $name ): string {
 	return (string) file_get_contents( __DIR__ . '/fixtures/signature/' . $name );
@@ -69,9 +70,10 @@ function updateCheck( array $response ): array|false {
 /** WordPress downloads the package of an update through upgrader_pre_download first. */
 function updateDownload( string $package, ?string $signature, array $hookExtra = array() ): mixed {
 	$GLOBALS['am_test_requests']  = array();
-	$GLOBALS['am_test_downloads'] = array( $package => signatureFixture( 'circleone-accept-markdown.zip' ) );
+	$url                          = (string) preg_replace( '#^circleone-signed:#', '', $package );
+	$GLOBALS['am_test_downloads'] = array( $url => signatureFixture( 'circleone-accept-markdown.zip' ) );
 	$GLOBALS['am_test_http']      = array(
-		$package . '.sig' => array(
+		$url . '.sig' => array(
 			'response' => array( 'code' => $signature === null ? 404 : 200 ),
 			'body'     => $signature ?? 'Not Found',
 		),
@@ -92,9 +94,22 @@ it(
 			array(
 				'slug'    => 'circleone-accept-markdown',
 				'version' => '0.2.0',
-				'package' => UPDATER_PACKAGE,
+				'package' => UPDATER_OFFERED,
 			)
 		);
+	}
+);
+
+it(
+	'offers a package that only its own download filter can fetch',
+	function (): void {
+		$package = updateCheck( githubRelease() )['package'];
+		// A deactivated plugin, a site of a network where it is not network active, wp --skip-plugins: WordPress then
+		// downloads the package itself, and download_url() takes only web addresses.
+		$GLOBALS['am_test_downloads'] = array( UPDATER_PACKAGE => signatureFixture( 'circleone-accept-markdown.zip' ) );
+
+		expect( download_url( $package ) )->toBeInstanceOf( WP_Error::class )
+		->and( file_exists( $package ) )->toBeFalse( 'nor is it a local file' );
 	}
 );
 
@@ -173,8 +188,8 @@ it(
 
 it(
 	'installs a downloaded zip that carries the signature for its release',
-	function (): void {
-		$file = updateDownload( UPDATER_PACKAGE, signatureFixture( 'release.sig' ) );
+	function ( string $package ): void {
+		$file = updateDownload( $package, signatureFixture( 'release.sig' ) );
 
 		try {
 			expect( is_string( $file ) ? file_get_contents( $file ) : $file )->toBe( signatureFixture( 'circleone-accept-markdown.zip' ) )
@@ -183,13 +198,18 @@ it(
 			is_string( $file ) && unlink( $file );
 		}
 	}
+)->with(
+	array(
+		'the offered package'                    => UPDATER_OFFERED,
+		'a plain URL from an older cached offer' => UPDATER_PACKAGE,
+	)
 );
 
 it(
 	'refuses and deletes a downloaded zip without the signature for its release',
 	function ( ?string $signature ): void {
 		$before = downloadsLeft();
-		$result = updateDownload( UPDATER_PACKAGE, $signature === null ? null : signatureFixture( $signature ) );
+		$result = updateDownload( UPDATER_OFFERED, $signature === null ? null : signatureFixture( $signature ) );
 
 		expect( $result )->toBeInstanceOf( WP_Error::class )
 		->and( $result->get_error_code() )->toBe( 'accept_markdown_package_signature' )
@@ -209,7 +229,7 @@ it(
 	function (): void {
 		$before = downloadsLeft();
 
-		expect( updateDownload( UPDATER_RELEASE . 'v0.9.0/circleone-accept-markdown.zip', signatureFixture( 'release.sig' ) ) )->toBeInstanceOf( WP_Error::class )
+		expect( updateDownload( 'circleone-signed:' . UPDATER_RELEASE . 'v0.9.0/circleone-accept-markdown.zip', signatureFixture( 'release.sig' ) ) )->toBeInstanceOf( WP_Error::class )
 		->and( downloadsLeft() )->toBe( $before );
 	}
 );
@@ -228,6 +248,7 @@ it(
 		'a deeper path'         => array( UPDATER_RELEASE . 'v0.2.0/x/circleone-accept-markdown.zip', array() ),
 		'a tag that is no tag'  => array( UPDATER_RELEASE . 'main/circleone-accept-markdown.zip', array() ),
 		'a query after the zip' => array( UPDATER_PACKAGE . '?x=1', array() ),
+		'another host, signed'  => array( 'circleone-signed:https://example.test/circleone-accept-markdown.zip', array( 'plugin' => plugin_basename( UPDATER_PLUGIN ) ) ),
 	)
 );
 
