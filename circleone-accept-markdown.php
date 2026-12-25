@@ -4,7 +4,7 @@
  * Plugin Name:       CircleOne Accept Markdown
  * Plugin URI:        https://github.com/CircleOneFI/circleone-accept-markdown
  * Description:       Serves a public post or page as Markdown when the request's Accept header prefers text/markdown. For AI agents and language models.
- * Version:           0.9.0
+ * Version:           0.9.1
  * Requires at least: 7.2
  * Requires PHP:      8.4
  * Author:            CircleOne
