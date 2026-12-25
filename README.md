@@ -39,7 +39,7 @@ Download `circleone-accept-markdown.zip` from the [latest release](https://githu
 
 A site that runs Accept Markdown 0.6.0 or older installs this as a new plugin, because the plugin folder changed from `accept-markdown` to `circleone-accept-markdown`: deactivate the old plugin, install and activate this one, then delete the old one. The two cannot be active at the same time. The old plugin stores no settings, so nothing is lost, and the filters and the post type support feature keep their names.
 
-The plugin is not in the WordPress.org plugin directory, but it updates through the normal WordPress updater: the `Update URI` header makes WordPress ask the plugin instead of the directory, and the plugin checks the latest [GitHub release](https://github.com/CircleOneFI/circleone-accept-markdown/releases) twice a day. Only a release zip from this repository is ever offered; the package URL is built from the tag name and must match one of the release's assets. The "View details" window shows the release notes.
+The plugin is not in the WordPress.org plugin directory, but it updates through the normal WordPress updater: the `Update URI` header makes WordPress ask the plugin instead of the directory, and the plugin checks the latest [GitHub release](https://github.com/CircleOneFI/circleone-accept-markdown/releases) twice a day. Only a release zip from this repository is ever offered; the package URL is built from the tag name and must match one of the release's assets. The release must also carry the maintainer's signature of the zip (`circleone-accept-markdown.zip.sig`), and the plugin checks it over the downloaded bytes before WordPress installs anything (see [Security model](#security-model)). The "View details" window shows the release notes.
 
 Posts and pages are served as Markdown straight away. Custom post types are not, until they opt in (see [Post types](#post-types)).
 
@@ -53,7 +53,7 @@ The response should have `Content-Type: text/markdown` and start with `# ` and t
 
 ## How it works
 
-The plugin registers seven hooks. Three of them do almost nothing on a normal request, two run only in the admin for plugin updates, one prints a discovery tag in the head, and the real work happens in `template_redirect`, after WordPress has resolved the URL to a post.
+The plugin registers eight hooks. Three of them do almost nothing on a normal request, three run only for plugin updates, one prints a discovery tag in the head, and the real work happens in `template_redirect`, after WordPress has resolved the URL to a post.
 
 ```mermaid
 flowchart LR
@@ -62,6 +62,7 @@ flowchart LR
     C --> D["template_redirect (last)<br/>Link header, then serve Markdown or do nothing"]
     D --> W["wp_head<br/>alternate tag for an eligible post"]
     U["update_plugins_github.com<br/>latest GitHub release, admin and cron only"] --> V["plugins_api<br/>the View details window"]
+    V --> P["upgrader_pre_download<br/>install only a signed zip"]
 ```
 
 The handler runs at the last priority, so access gates that other plugins or the theme hook on `template_redirect`, such as login walls and maintenance modes, redirect or exit first.
@@ -312,7 +313,8 @@ If the filter throws, the visitor gets the normal HTML page.
 The guiding rule: **the Markdown never exposes anything the public HTML page does not already expose.**
 
 - Only the `Accept` header and the request method are read from the request. No query parameters, cookies or other headers.
-- The only outbound request is the update check to the GitHub API, during admin and cron update checks, never on front-end requests. Only the tag name and the release notes (escaped before display) are read from the response; the package URL is built from the tag under this repository and must match a release asset.
+- The only outbound requests are for updates, never on front-end requests: the update check to the GitHub API during admin and cron update checks, and the download of the update's zip and its signature. Only the tag name and the release notes (escaped before display) are read from the API response; the package URL is built from the tag under this repository and must match a release asset, and the release must also carry the zip's signature.
+- An update is installed only with the maintainer's signature. Anyone who can write to the repository could publish a release, and every site installs its zip as the site, so the maintainer signs each zip with a key that is not on GitHub (`bin/sign-release.sh`, OpenSSH `ssh-keygen -Y sign`, Ed25519). On `upgrader_pre_download` the plugin refuses a package of its own that is not a release zip of this repository, downloads the zip, fetches `<zip>.sig` and lets WordPress install the zip only when the signature is made with a key in `RELEASE_KEYS` for this plugin and this release (namespace `circleone-accept-markdown-release-<tag>`); otherwise it deletes the download and the update fails. The signature binds the zip to the tag, so an older signed zip cannot be installed under a newer version, and to this plugin, so a signature for another CircleOne plugin made with the same key is refused. It does not vouch for the code itself: it says the maintainer built and checked this release from the tag on `main`.
 - Hard eligibility checks run before, and independently of, post type support and the filter.
 - Rendering happens as a signed-out visitor, and the main query is run again signed out first, so gates that decide at query time see the same visitor as the content filters.
 - Content comes from the same `the_content` chain, in the main loop, that the signed-out HTML page uses, so membership and paywall gates apply to the Markdown.
@@ -371,7 +373,7 @@ The browser request should turn into a cache hit on the second run and stay `tex
 ```text
 circleone-accept-markdown.php  The whole plugin
 readme.txt                   WordPress.org plugin readme
-languages/                   Finnish translation of the name and description (.pot, .po, .mo)
+languages/                   Finnish translation of the name, description and update message (.pot, .po, .mo)
 vendor_prefixed/             Prefixed converter (built, shipped)
 composer.json, composer.lock Pinned dependencies and scripts
 scoper.inc.php               php-scoper config for the prefixed build
@@ -380,7 +382,10 @@ phpcs.xml.dist               Coding standard (composer lint)
 tests/
   Pest.php                   HTTP request helpers
   *Test.php                  Black-box HTTP tests
-  TranslationsTest.php       Keeps the translation files in step with the plugin header (no site needed)
+  TranslationsTest.php       Keeps the translation files in step with the plugin (no site needed)
+  UpdaterTest.php            Update check and signature verification, in process (no site needed)
+  wordpress-stubs.php        The WordPress functions the updater calls, for UpdaterTest.php
+  fixtures/signature/        A zip and ssh-keygen signatures made with throwaway keys
   fixtures.php               Test content, run with wp eval-file
   accept-markdown-test.php   Test mu-plugin (CPTs, shortcode, filters)
   compose.yml, htaccess      Disposable WordPress in Docker for the suite
@@ -388,7 +393,8 @@ bin/test-site                Starts or removes the Docker test site
 .github/workflows/test.yml   Runs the suite, composer audit, composer lint and the build check on PHP 8.4 and 8.5
 .github/dependabot.yml       Weekly dependency updates with a two day cooldown
 bin/release                  Bumps the version, commits and tags a release
-.github/workflows/release.yml  Builds the zip and publishes the GitHub release on a v* tag
+bin/sign-release.sh          Signs the draft release and publishes it
+.github/workflows/release.yml  Builds the zip and makes a draft GitHub release on a v* tag
 SPEC.md                      The specification
 CLAUDE.md, docs/agents/      Instructions for coding agents (issue tracker, triage labels, domain docs)
 ```
@@ -399,9 +405,9 @@ Only `circleone-accept-markdown.php`, `readme.txt`, `LICENSE`, `languages/` and 
 
 ### Translations
 
-The plugin has no screens of its own, so the only texts an administrator sees are its name and description in the plugin list. They are written in English in the plugin header. `languages/` holds a Finnish translation, which WordPress applies for a user whose language is Finnish ("CircleOne Markdown-vastaukset"). The `Domain Path` header tells WordPress where the files are.
+The plugin has no screens of its own, so the only texts an administrator sees are its name and description in the plugin list and the message of an update it refused to install. They are written in English in the plugin. `languages/` holds a Finnish translation, which WordPress applies for a user whose language is Finnish ("CircleOne Markdown-vastaukset"). The `Domain Path` header tells WordPress where the files are.
 
-When the name or the description in the header changes, update `languages/circleone-accept-markdown.pot` and `languages/circleone-accept-markdown-fi.po` and compile the `.mo` file. The tests fail until the three agree with the header.
+When the name, the description or the message changes, update `languages/circleone-accept-markdown.pot` and `languages/circleone-accept-markdown-fi.po` and compile the `.mo` file. The tests fail until the three agree with the header.
 
 ```sh
 msgfmt -o languages/circleone-accept-markdown-fi.mo languages/circleone-accept-markdown-fi.po
@@ -419,7 +425,7 @@ The build is reproducible: running `composer build` twice gives identical output
 
 ### Tests
 
-All tests are black-box HTTP requests against a running WordPress site. They assert only on status, headers and body, and never call plugin code directly.
+All tests but the updater's are black-box HTTP requests against a running WordPress site. They assert only on status, headers and body, and never call plugin code directly. The updater runs only in WordPress's update check and package download, which a request cannot reach, so `tests/UpdaterTest.php` loads the plugin file in the test process with stubs of the WordPress functions it calls. It and `TranslationsTest.php` need no site: `vendor/bin/pest tests/UpdaterTest.php tests/TranslationsTest.php`.
 
 ```mermaid
 flowchart LR
@@ -470,8 +476,11 @@ Versions follow semver from the commit types: `feat` bumps minor, `fix`, `docs` 
 1. Add a `= X.Y.Z =` entry to the changelog in `readme.txt`. It becomes the GitHub release notes.
 2. Run `bin/release X.Y.Z`. It checks that the tree is clean, on `main` and that `vendor_prefixed/` matches `composer build`, then sets the version in the plugin header and `readme.txt`, commits and tags `vX.Y.Z`.
 3. Push: `git push origin main vX.Y.Z`.
+4. When the workflow has finished, run `bin/sign-release.sh vX.Y.Z`. It publishes the release.
 
-The tag triggers `.github/workflows/release.yml`, which verifies the version, zips `circleone-accept-markdown.php`, `readme.txt`, `LICENSE`, `languages/` and `vendor_prefixed/` under a `circleone-accept-markdown/` folder and publishes a GitHub release with `circleone-accept-markdown.zip` and `sbom-spdx.json` attached. The SBOM is GitHub's dependency graph export for the repository in SPDX format: it lists the bundled converter and also the development tools, which are not shipped. Install it by uploading the zip in WordPress or unpacking it into `wp-content/plugins/`.
+The tag triggers `.github/workflows/release.yml`, which verifies the version, zips `circleone-accept-markdown.php`, `readme.txt`, `LICENSE`, `languages/` and `vendor_prefixed/` under a `circleone-accept-markdown/` folder and makes a draft GitHub release with `circleone-accept-markdown.zip` and `sbom-spdx.json` attached. No site sees a draft.
+
+`bin/sign-release.sh` runs on the maintainer's computer with the SSH key git signs commits with (`user.signingkey`, and `gpg.ssh.program` when the key lives in an agent). It checks that the release is still a draft and that the tag is the pushed tag on `main`, builds the zip from the tag exactly as the workflow does, checks that the draft's zip holds the same files, signs the zip it built (never bytes downloaded from GitHub) for the namespace `circleone-accept-markdown-release-vX.Y.Z`, checks the signature with the tag's own verification code and keys, uploads the zip and `circleone-accept-markdown.zip.sig` in place of the draft's zip and publishes the release as the latest. Sites install the update only with that signature, so a release that was not signed is never installed, and one whose draft zip differs from the tag is not signed. The script signs only a draft, so a release that was published some other way, or needs fixing after publishing, takes a new version. To change the key, release a version whose `RELEASE_KEYS` holds both keys, signed with the old one, before signing with the new one only. The SBOM is GitHub's dependency graph export for the repository in SPDX format: it lists the bundled converter and also the development tools, which are not shipped. Install it by uploading the zip in WordPress or unpacking it into `wp-content/plugins/`.
 
 The test mu-plugin is for test sites only. It registers test post types and a shortcode, hooks both filters, adds a login wall for `?am_test=gated`, a 403 for `?am_test=forbidden`, a stray-output content filter and two membership-style content gates, and turns off canonical redirects.
 

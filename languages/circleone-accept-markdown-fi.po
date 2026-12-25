@@ -20,3 +20,7 @@ msgstr "CircleOne Markdown-vastaukset"
 #: circleone-accept-markdown.php
 msgid "Serves a public post or page as Markdown when the request's Accept header prefers text/markdown. For AI agents and language models."
 msgstr "Vastaa julkisen artikkelin tai sivun pyyntöön Markdownina, kun pyynnön Accept-otsake suosii text/markdown-muotoa. Tarkoitettu tekoälyagenteille ja kielimalleille."
+
+#: circleone-accept-markdown.php
+msgid "The update was not installed because its signature is missing or does not match."
+msgstr "Päivitystä ei asennettu, koska sen allekirjoitus puuttuu tai ei täsmää."

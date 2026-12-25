@@ -1,5 +1,6 @@
 /vendor/
 /build/
 *.zip
+!/tests/fixtures/signature/*.zip
 .claude/settings.local.json
 .DS_Store

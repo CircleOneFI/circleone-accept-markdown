@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 // The plugin has no screens of its own: the only texts an administrator sees are its name and description in the
-// plugin list. They are written in English in the plugin header and shipped with a Finnish translation, which
-// WordPress applies for a user whose language is Finnish.
+// plugin list and the message of an update it refused to install. They are written in English in the plugin and
+// shipped with a Finnish translation, which WordPress applies for a user whose language is Finnish.
 
 const PLUGIN_ROOT = __DIR__ . '/..';
 const TEXT_DOMAIN = 'circleone-accept-markdown';
@@ -61,6 +61,19 @@ it(
 
 		expect( $finnish[ pluginHeader( 'Plugin Name' ) ] ?? '' )->toBe( 'CircleOne Markdown-vastaukset' )
 		->and( $finnish[ pluginHeader( 'Description' ) ] ?? '' )->toStartWith( 'Vastaa julkisen artikkelin tai sivun pyyntöön Markdownina' );
+	}
+);
+
+it(
+	'translates every message of the plugin into Finnish',
+	function (): void {
+		preg_match_all( "/__\\( '((?:[^'\\\\]|\\\\.)+)', '" . TEXT_DOMAIN . "' \\)/", (string) file_get_contents( PLUGIN_ROOT . '/' . TEXT_DOMAIN . '.php' ), $matches );
+		$finnish = poEntries( PLUGIN_ROOT . '/languages/' . TEXT_DOMAIN . '-fi.po' );
+
+		expect( $matches[1] )->not->toBeEmpty();
+		foreach ( $matches[1] as $text ) {
+			expect( $finnish[ stripslashes( $text ) ] ?? '' )->not->toBe( '', $text );
+		}
 	}
 );
 

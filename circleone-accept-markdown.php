@@ -47,6 +47,15 @@ const NON_CONTENT = 'script|style|iframe|noscript|template|form|object|embed|svg
 const MAX_NESTING = 32;
 const REPO        = 'CircleOneFI/circleone-accept-markdown';
 const SLUG        = 'circleone-accept-markdown';
+// Public keys whose signature a release zip needs, as OpenSSH writes them. To change the key, release a version that
+// trusts both keys, signed with the old one, before signing with the new one only.
+const RELEASE_KEYS = array(
+	'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAJdvS8vndm+1nOfeRjEmQUPFGXb5//9VUZcnss4vGji',
+);
+// The namespace of a release signature (ssh-keygen -Y sign -n) is this and the tag, "circleone-accept-markdown-release-
+// v0.9.0". The slug is in it because the CircleOne plugins share a key, so a signature for another plugin, for another
+// release (an older zip under a newer tag) or for anything else is refused.
+const SIGNATURE_NAMESPACE = SLUG . '-release';
 // The Markdown characters the converter escapes in text: backslash, emphasis and link brackets.
 const MARKDOWN_SPECIAL = '/[\\\\*_\[\]]/';
 
@@ -227,6 +236,8 @@ add_action(
  * when the call failed or nothing usable came back.
  * Only the tag name and the notes are taken from the API: the package URL is built from the tag under this
  * repository and must be one of the release's assets, so nothing outside the repository can be offered as an update.
+ * The release must also carry the maintainer's signature of the zip (<package>.sig, bin/sign-release.sh), which
+ * verifyDownload() checks before WordPress installs the zip.
  *
  * @return array{version: string, package: string, notes: string}|array{}
  */
@@ -247,7 +258,8 @@ function latestRelease(): array {
 	$version  = ltrim( (string) ( $body['tag_name'] ?? '' ), 'v' );
 	$package  = 'https://github.com/' . REPO . "/releases/download/v$version/" . SLUG . '.zip';
 	$assets   = is_array( $body['assets'] ?? null ) ? $body['assets'] : array();
-	$release  = preg_match( '/^\d+\.\d+\.\d+\z/', $version ) === 1 && in_array( $package, array_column( $assets, 'browser_download_url' ), true )
+	$urls     = array_column( $assets, 'browser_download_url' );
+	$release  = preg_match( '/^\d+\.\d+\.\d+\z/', $version ) === 1 && in_array( $package, $urls, true ) && in_array( $package . '.sig', $urls, true )
 		? array(
 			'version' => $version,
 			'package' => $package,
@@ -289,6 +301,113 @@ function compatibility(): array {
 		),
 		'strlen'
 	);
+}
+
+/**
+ * WordPress downloads an update through the upgrader_pre_download filter first. Every site installs the zip as the
+ * site and anyone who may write to the repository could make a release, so a package of this plugin, or any package
+ * from this repository's releases, is installed only when it is the zip of a release of this repository and the
+ * signature next to it (<package>.sig) is a trusted key's over the downloaded bytes for that release. A refused zip is
+ * deleted. Other packages are left to WordPress.
+ *
+ * @param mixed                $reply     false, or what an earlier filter answered
+ * @param array<string, mixed> $hookExtra which plugin is being updated, when WordPress knows it
+ * @param list<string>         $keys      trusted public keys; only tests pass other keys than RELEASE_KEYS
+ */
+function verifyDownload( mixed $reply, string $package, mixed $upgrader = null, array $hookExtra = array(), array $keys = RELEASE_KEYS ): mixed {
+	$releases = 'https://github.com/' . REPO . '/releases/download/';
+	$ours     = ( $hookExtra['plugin'] ?? null ) === plugin_basename( __FILE__ );
+	if ( $reply !== false || ( ! $ours && strncasecmp( $package, $releases, strlen( $releases ) ) !== 0 ) ) {
+		return $reply;
+	}
+
+	$refused = new \WP_Error( 'accept_markdown_package_signature', __( 'The update was not installed because its signature is missing or does not match.', 'circleone-accept-markdown' ) );
+	if ( preg_match( '#^' . preg_quote( $releases, '#' ) . '(v\d+\.\d+\.\d+)/' . SLUG . '\.zip\z#', $package, $match ) !== 1 ) {
+		return $refused;
+	}
+
+	if ( ! function_exists( 'download_url' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+	}
+	$file = download_url( $package );
+	if ( is_wp_error( $file ) ) {
+		return $file;
+	}
+	$response  = wp_remote_get( $package . '.sig', array( 'timeout' => 10 ) );
+	$signature = ! is_wp_error( $response ) && (int) wp_remote_retrieve_response_code( $response ) === 200 ? (string) wp_remote_retrieve_body( $response ) : '';
+	if ( ! verifySignature( $file, $signature, $keys, $match[1] ) ) {
+		wp_delete_file( $file );
+
+		return $refused;
+	}
+
+	return $file;
+}
+
+/**
+ * Whether $signature, as `ssh-keygen -Y sign` writes it (OpenSSH PROTOCOL.sshsig), is a signature of one of $keys
+ * over the file, made for the release $tag (SIGNATURE_NAMESPACE). Only Ed25519 keys and SHA-256 or SHA-512 hashes are
+ * accepted, anything malformed is refused, and without sodium nothing verifies.
+ *
+ * @param string       $signature the armored signature
+ * @param list<string> $keys      trusted public keys, "ssh-ed25519 AAAA..."
+ * @param string       $tag       the release tag the file was downloaded from, "v0.9.0"
+ */
+function verifySignature( string $file, string $signature, array $keys, string $tag ): bool {
+	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- the armored signature is base64
+	$blob = base64_decode( (string) preg_replace( '/-----(BEGIN|END) SSH SIGNATURE-----|\s+/', '', $signature ), true );
+	if ( $blob === false || strncmp( $blob, "SSHSIG\0\0\0\1", 10 ) !== 0 ) {
+		return false;
+	}
+	$at        = 10;
+	$public    = sshString( $blob, $at );
+	$namespace = sshString( $blob, $at );
+	$reserved  = sshString( $blob, $at );
+	$algorithm = sshString( $blob, $at );
+	$sigBlob   = sshString( $blob, $at );
+	if ( $sigBlob === null || strlen( $blob ) !== $at || $namespace !== SIGNATURE_NAMESPACE . '-' . $tag || ! in_array( $algorithm, array( 'sha256', 'sha512' ), true ) ) {
+		return false;
+	}
+	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- an OpenSSH public key is base64
+	$trusted = array_map( fn ( string $key ): string => (string) base64_decode( explode( ' ', trim( $key ) )[1] ?? '', true ), $keys );
+	if ( ! in_array( $public, $trusted, true ) ) {
+		return false;
+	}
+	$keyAt = 0;
+	$sigAt = 0;
+	$kind  = sshString( $public, $keyAt );
+	$key   = sshString( $public, $keyAt );
+	$sigOf = sshString( $sigBlob, $sigAt );
+	$sig   = sshString( $sigBlob, $sigAt );
+	$hash  = hash_file( $algorithm, $file, true );
+	if ( $kind !== 'ssh-ed25519' || $sigOf !== 'ssh-ed25519' || strlen( (string) $key ) !== 32 || strlen( (string) $sig ) !== 64 || $hash === false || ! function_exists( 'sodium_crypto_sign_verify_detached' ) ) {
+		return false;
+	}
+	$signed = 'SSHSIG' . toSshString( $namespace ) . toSshString( (string) $reserved ) . toSshString( $algorithm ) . toSshString( $hash );
+	try {
+		return sodium_crypto_sign_verify_detached( (string) $sig, $signed, (string) $key );
+	} catch ( \SodiumException ) {
+		return false;
+	}
+}
+
+/** The SSH wire "string" at $at (a 32-bit length and the bytes), moving $at past it, or null when the blob is too short. */
+function sshString( string $blob, int &$at ): ?string {
+	if ( strlen( $blob ) < $at + 4 ) {
+		return null;
+	}
+	$length = unpack( 'N', $blob, $at )[1];
+	if ( strlen( $blob ) < $at + 4 + $length ) {
+		return null;
+	}
+	$value = substr( $blob, $at + 4, $length );
+	$at   += 4 + $length;
+
+	return $value;
+}
+
+function toSshString( string $value ): string {
+	return pack( 'N', strlen( $value ) ) . $value;
 }
 
 // Updates from GitHub releases, through the normal WordPress updater. The Update URI header makes WordPress ask this
@@ -343,6 +462,9 @@ add_filter(
 	10,
 	3
 );
+
+// Installs an update only with the maintainer's signature for its release.
+add_filter( 'upgrader_pre_download', __NAMESPACE__ . '\verifyDownload', 10, 4 );
 
 // Same URL serves two representations. HTTP caches key on Accept; WordPress page-cache plugins cannot, so they must
 // not store Markdown under the page URL.

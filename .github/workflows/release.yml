@@ -1,8 +1,9 @@
 name: Release
 
-# Pushing a v* tag (see bin/release) builds the plugin zip with only the shipped files and publishes a GitHub release
-# whose notes are that version's changelog entry from readme.txt. Installed plugins find their updates from the
-# latest release.
+# Pushing a v* tag (see bin/release) builds the plugin zip with only the shipped files and makes a draft GitHub release
+# whose notes are that version's changelog entry from readme.txt. The maintainer then runs bin/sign-release.sh, which
+# signs the zip and publishes the release. Installed plugins find their updates from the latest release and install
+# only a zip that carries that signature.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -51,7 +52,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/dependency-graph/sbom" --jq .sbom > sbom-spdx.json
           grep -q '"league/html-to-markdown"' sbom-spdx.json
 
-      - name: Publish the GitHub release
+      # A draft: no site sees it until bin/sign-release.sh has added the signature and published it.
+      - name: Make the draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -59,5 +61,6 @@ jobs:
           awk -v v="$version" '$0 == "= " v " =" {p=1; next} /^(= |== )/ {p=0} p' readme.txt > notes.md
           gh release create "$GITHUB_REF_NAME" circleone-accept-markdown.zip sbom-spdx.json \
             --verify-tag \
+            --draft \
             --title "$version" \
             --notes-file notes.md
