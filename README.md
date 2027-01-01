@@ -476,7 +476,7 @@ Versions follow semver from the commit types: `feat` bumps minor, `fix`, `docs` 
 1. Add a `= X.Y.Z =` entry to the changelog in `readme.txt`. It becomes the GitHub release notes.
 2. Run `bin/release X.Y.Z`. It checks that the tree is clean, on `main` and that `vendor_prefixed/` matches `composer build`, then sets the version in the plugin header and `readme.txt`, commits and tags `vX.Y.Z`.
 3. Push: `git push origin main vX.Y.Z`.
-4. When the workflow has finished, run `bin/sign-release.sh vX.Y.Z`. It publishes the release.
+4. When the workflow has finished, run `bin/sign-release.sh vX.Y.Z`. It publishes the release and removes all but the three newest releases: their tags stay.
 
 The tag triggers `.github/workflows/release.yml`, which verifies the version, zips `circleone-accept-markdown.php`, `readme.txt`, `LICENSE`, `languages/` and `vendor_prefixed/` under a `circleone-accept-markdown/` folder and makes a draft GitHub release with `circleone-accept-markdown.zip` and `sbom-spdx.json` attached. No site sees a draft.
 
